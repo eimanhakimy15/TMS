@@ -674,6 +674,21 @@ a.btn.primary{color:#fff}
   .cal-h select{padding:7px 6px}
   .cal-h select[data-cal=y]{flex-basis:76px}
 }
+/* ---------- receipts ---------- */
+.rc-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;margin-bottom:16px}
+.rc-total{background:linear-gradient(135deg,#0f766e,#2563eb);color:#fff;border-radius:var(--r);padding:20px;box-shadow:var(--shadow)}
+.rc-total small{opacity:.85}.rc-total b{display:block;font-size:32px;letter-spacing:-.02em;margin:4px 0;overflow-wrap:anywhere}
+.rc-bar{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:3px}
+.rc-track{height:6px;border-radius:6px;background:var(--fill);margin-bottom:10px;overflow:hidden}.rc-track i{display:block;height:100%;border-radius:6px;background:var(--accent)}
+.rc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-bottom:16px}
+.rc-card{padding:12px;min-width:0}.rc-card .ph{height:140px;border-radius:10px;overflow:hidden;background:var(--fill);margin-bottom:10px;cursor:pointer}
+.rc-card .ph img{width:100%;height:100%;object-fit:cover}
+.rc-card b{display:block;overflow-wrap:anywhere}.rc-card small{color:var(--sub)}.rc-amt{font-size:20px;font-weight:700;margin:6px 0}
+.rc-acts{display:flex;gap:6px;flex-wrap:wrap}
+.rc-claim textarea{min-height:220px;font-family:inherit;line-height:1.6}
+.rc-scan{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--accent-soft);margin-bottom:12px;font-size:13px}
+.rc-prev{display:block;max-height:190px;max-width:100%;margin:0 auto 12px;border-radius:10px;cursor:pointer}
+@media(max-width:760px){.rc-top{grid-template-columns:minmax(0,1fr)}.rc-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -682,6 +697,7 @@ a.btn.primary{color:#fff}
 <div id="toasts"></div>
 <input type="file" id="filepick" class="hide" multiple accept="image/*,audio/*,video/*">
 <input type="file" id="imgpick" class="hide" multiple accept="image/*">
+<input type="file" id="rcpick" class="hide" accept="image/*">
 <input type="file" id="restorepick" class="hide" accept=".json,application/json">
 <input type="file" id="keepfiles" class="hide" multiple accept=".json,application/json">
 <input type="file" id="keepdir" class="hide" webkitdirectory multiple>
@@ -700,6 +716,7 @@ const LOC = 'en-GB';
 
 /* ---------- Icons (SF Symbols-style line icons) ---------- */
 const ICONS = {
+  receipt:'M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z M9 8h6 M9 12h6 M9 16h3',
   home:'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   todo:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z',
   prog:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 7v5l3 2',
@@ -799,7 +816,7 @@ function seed() {
   return {
     auth: false,
     ui: { view: 'dashboard', project: null, noteId: null, q: '', fp: '', detail: null },
-    draft: null, log: [], hist: {}, vault: [], folders: [], keep: [],
+    draft: null, log: [], hist: {}, vault: [], folders: [], keep: [], receipts: [],
     projects: [
       { id: p1, name: 'Sample Project', color: '#3478f6', icon: 'code' },
       { id: p2, name: 'Personal', color: '#8b5cf6', icon: 'heart' }
@@ -812,7 +829,7 @@ function seed() {
   };
 }
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.tasks) { d.ui = d.ui || {}; d.log = d.log || []; d.hist = d.hist || {}; d.vault = d.vault || []; d.folders = d.folders || []; d.keep = d.keep || []; return d; } } catch (e) {}
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.tasks) { d.ui = d.ui || {}; d.log = d.log || []; d.hist = d.hist || {}; d.vault = d.vault || []; d.folders = d.folders || []; d.keep = d.keep || []; d.receipts = d.receipts || []; return d; } } catch (e) {}
   return seed();
 }
 let saveT;
@@ -961,6 +978,7 @@ function render() {
       ${nav('notes', 'note', 'Notes', '#d9a60b', S.notes.length)}
       ${nav('keep', 'bulb', 'Google Keep', '#e8a200', S.keep.length)}
       ${nav('vault', 'lock', 'Vault', '#14a3a8', S.vault.length)}
+      ${nav('receipts', 'receipt', 'Receipts', '#0f766e', (S.receipts || []).length)}
       <button class="nav ${U.view === 'inbox' ? 'on' : ''}" data-act="nav" data-v="inbox">${glyph('bell', '#e5484d')}<span>Notifications</span><em class="cnt badge" id="badge" ${un ? '' : 'hidden'}>${un}</em></button>
       <div class="sec"><span>Projects</span><button data-act="newProject" title="New project">${ic('plus')}</button></div>
       ${S.projects.map(p => `<button class="nav ${U.view === 'tasks' && U.project === p.id ? 'on' : ''}" data-act="filterProject" data-id="${p.id}">${glyph(p.icon, p.color)}<span>${esc(p.name)}</span><em class="cnt">${S.tasks.filter(t => t.projectId === p.id && t.status !== 'done').length}</em></button>`).join('')}
@@ -973,7 +991,7 @@ function render() {
         <button class="btn sm" data-act="logout">${ic('out')}<span>Sign out</span></button>
       </div>
     </div></aside>
-    <main class="main ${enter ? 'enter' : ''}">${({ dashboard: vDash, tasks: vTasks, projects: vProjects, notes: vNotes, keep: vKeep, vault: vVault, inbox: vInbox })[U.view]()}<footer class="foot">Created by <b>Eiman Hakimy</b></footer></main>
+    <main class="main ${enter ? 'enter' : ''}">${({ dashboard: vDash, tasks: vTasks, projects: vProjects, notes: vNotes, keep: vKeep, vault: vVault, receipts: vReceipts, inbox: vInbox })[U.view]()}<footer class="foot">Created by <b>Eiman Hakimy</b></footer></main>
   </div>`;
   renderModal(); hydrate();
   $$('.side-in > *').forEach((e, i) => e.style.setProperty('--k', i));
@@ -1277,6 +1295,7 @@ function renderModal() {
   const d = S.draft, m = $('#modal');
   if (!d) { if (S.ui.detail && S.tasks.some(x => x.id === S.ui.detail)) { renderDetail(m); hydrate(); } else m.innerHTML = ''; return; }
   const f = d.f;
+  if (d.kind === 'receipt') return receiptForm(m, d);
   if (d.kind === 'task') {
     m.innerHTML = `<div class="overlay" data-act="closeModal"><div class="modal">
       <div class="m-head"><h2>${f.id ? 'Edit task' : 'New task'}</h2><button class="ibtn" data-act="closeModal">${ic('x')}</button></div>
@@ -1367,7 +1386,7 @@ const A = {
   calPick(el) { const k = el.dataset.k, d = new Date(k + 'T00:00'); if (d.getMonth() !== CAL.m || d.getFullYear() !== CAL.y) { CAL.y = d.getFullYear(); CAL.m = d.getMonth(); } CAL.sel = CAL.sel === k ? null : k; calRefresh(); },
   toggleSb() { if (!IS_MOB()) return; SB_CLOSED = !SB_CLOSED; const a = $('.app'); if (a) a.classList.toggle('sc', SB_CLOSED); },
   addGcal() { gcalAdd(S.tasks.find(x => x.id === S.ui.detail)); }, exportIcs,
-  exportData, googleLogin, msLogin, gSync() { return (gStatus === 'ok' || gStatus === 'busy') ? gPush() : gReconnect(); },
+  exportData, googleLogin, msLogin, ...RECEIPT_ACTIONS(), gSync() { return (gStatus === 'ok' || gStatus === 'busy') ? gPush() : gReconnect(); },
   pickImport() { $('#restorepick').click(); },
   noteProject(el) { S.ui.np = el.dataset.id; save(); render(); },
   pickKeepFiles() { $('#keepfiles').click(); },
@@ -1640,7 +1659,7 @@ async function gPush() {
     for (const id of [...S.upq]) {
       try { const b = await getFileLocal(id); if (b) S.fmap[id] = await cloudUpload('f_' + id, b, S.fmap[id]); S.upq = S.upq.filter(x => x !== id); } catch (e) { if (e.message === 'auth') throw e; }
     }
-    if (isM()) await mMirror();
+    if (isM()) { await mMirror(); await mReceipts(); }
     const mod = S._mod = S._mod || Date.now(), payload = JSON.parse(JSON.stringify(S)); payload.draft = null; delete payload.auth;
     gFileId = await cloudUpload('tms-data.json', new Blob([JSON.stringify(payload)], { type: 'application/json' }), gFileId);
     flush();
@@ -1803,6 +1822,156 @@ addEventListener('load', async () => { if (!isM()) return; try { await mToken(fa
 
 /* ---------- Backup / Restore ---------- */
 const blobToURL = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+/* ---------- Receipts: monthly list, auto-fill from photo (OCR), total and claim text ---------- */
+const RC_CATS = ['Makan & Minum', 'Petrol', 'Tol & Parking', 'Pengangkutan', 'Pejabat & Alat Tulis', 'Telefon & Internet', 'Perubatan', 'Lain-lain'];
+const RC_MONTHS = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+const rm = n => 'RM' + (Number(n) || 0).toFixed(2);
+const rcMonth = () => S.ui.rm || today().slice(0, 7);
+const rcMonthName = k => RC_MONTHS[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4);
+const rcList = () => (S.receipts || []).filter(r => r.date.slice(0, 7) === rcMonth() && (!S.ui.rcat || r.cat === S.ui.rcat)).sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created);
+const rcSum = L => L.reduce((t, r) => t + Math.round((Number(r.amount) || 0) * 100), 0) / 100;
+function rcClaimText(L, to, month) {
+  return [`Assalamualaikum ${to || 'Cik Azie'}, berikut di bawah adalah senarai resit yang saya nak claim.`, '', 'Bulan: ' + rcMonthName(month), '',
+    ...L.map((r, i) => `${i + 1}. ${r.vendor || r.cat} = ${rm(r.amount)}`), '', 'Total = ' + rm(rcSum(L)), '', 'Terima kasih.'].join('\n');
+}
+function vReceipts() {
+  const m = rcMonth(), L = rcList(), total = rcSum(L), to = S.claimTo ?? 'Cik Azie';
+  const cats = RC_CATS.map(c => [c, rcSum(L.filter(r => r.cat === c))]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+  return `<div class="head"><div><h1>Receipts</h1><p>Simpan resit dan sediakan claim bulanan</p></div><div class="sp"></div>
+    <button class="btn" data-act="rcStep" data-v="-1" title="Bulan sebelum">‹</button><input type="month" data-rm value="${m}" style="width:auto"><button class="btn" data-act="rcStep" data-v="1" title="Bulan seterusnya">›</button>
+    <select data-ui="rcat"><option value="">Semua kategori</option>${RC_CATS.map(c => `<option ${S.ui.rcat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+    <button class="btn primary" data-act="rcPick">${ic('camera')} Upload resit</button></div>
+  <div class="rc-top"><div class="rc-total anim"><small>Total damage · ${rcMonthName(m)}</small><b>${rm(total)}</b><small>${L.length} resit${S.ui.rcat ? ' · ' + esc(S.ui.rcat) : ''}</small></div>
+    <div class="box anim"><h3>${ic('chart')} Ikut kategori</h3>${cats.length ? cats.map(([c, v]) => `<div class="rc-bar"><span>${esc(c)}</span><b>${rm(v)}</b></div><div class="rc-track"><i style="width:${Math.round(v / total * 100)}%"></i></div>`).join('') : '<div class="empty">Belum ada resit.</div>'}</div></div>
+  ${L.length ? `<div class="rc-grid">${L.map(r => `<div class="box rc-card"><div class="ph" data-act="rcView" data-id="${r.id}">${r.img ? `<img data-file="${r.img.id}" alt="Resit">` : ''}</div>
+      <b>${esc(r.vendor || 'Tanpa nama')}</b><small>${fmtD(r.date)} · ${esc(r.cat)}</small>${r.note ? `<br><small>${esc(r.note)}</small>` : ''}<div class="rc-amt">${rm(r.amount)}</div>
+      <div class="rc-acts">${r.img ? `<button class="btn sm" data-act="rcView" data-id="${r.id}">${ic('eye')} View</button><button class="btn sm" data-act="rcDown" data-id="${r.id}">${ic('down')} Download</button>` : ''}<button class="btn sm" data-act="rcEdit" data-id="${r.id}">${ic('edit')} Edit</button><button class="btn sm danger" data-act="rcDel" data-id="${r.id}" title="Padam">${ic('trash')}</button></div></div>`).join('')}</div>
+  <div class="box rc-claim anim"><h3>${ic('note')} Ayat untuk claim</h3>
+    <label class="field"><span>Kepada</span><input data-rcto value="${esc(to)}"></label>
+    <textarea id="rctext">${esc(rcClaimText(L, to, m))}</textarea>
+    <div class="rc-acts" style="margin-top:10px"><button class="btn primary" data-act="rcCopy">${ic('copy')} Copy ayat</button><button class="btn" data-act="rcText">${ic('down')} Download .txt</button></div></div>` : ''}`;
+}
+function receiptForm(m, d) {
+  const f = d.f;
+  m.innerHTML = `<div class="overlay" data-act="closeModal"><div class="modal" style="width:min(480px,100%)">
+    <div class="m-head"><h2>${f.id ? 'Edit resit' : 'Resit baru'}</h2><button class="ibtn" data-act="closeModal">${ic('x')}</button></div>
+    <div class="m-body">
+      ${d.scan ? `<div class="rc-scan">${ic('search')}<span>${esc(d.scan)}</span></div>` : ''}
+      ${f.img ? `<img class="rc-prev" data-file="${f.img.id}" data-act="zoom" data-fid="${f.img.id}" alt="Resit">` : ''}
+      <label class="field"><span>Kedai / penerangan</span><input data-f="vendor" value="${esc(f.vendor)}" placeholder="cth. Kedai Nasi Arab"></label>
+      <div class="two"><label class="field"><span>Jumlah (RM)</span><input type="number" min="0" step="0.01" inputmode="decimal" data-f="amount" value="${esc(f.amount)}"></label>
+        <label class="field"><span>Tarikh resit</span><input type="date" data-f="date" value="${esc(f.date)}"></label></div>
+      <label class="field"><span>Kategori</span><select data-f="cat">${RC_CATS.map(c => `<option ${f.cat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+      <label class="field"><span>Nota (pilihan)</span><input data-f="note" value="${esc(f.note)}"></label>
+    </div>
+    <div class="m-foot"><span class="sp"></span><button class="btn" data-act="closeModal">Cancel</button><button class="btn primary" data-act="rcSave">Save</button></div></div></div>`;
+  hydrate();
+}
+/* ---- reading the photo ---- */
+function rcParse(text) {
+  const lines = String(text).split('\n').map(l => l.trim()).filter(Boolean), out = {};
+  const money = l => [...l.matchAll(/(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)\s?\.\s?(\d{2})(?![\d.])/g)].map(x => Number(x[1].replace(/,/g, '') + '.' + x[2]));
+  const skip = /sub\s*-?total|change|baki|cash|tunai|tender|bayaran diterima|discount|diskaun|saving|total\s*(qty|item)/i;
+  const pick = re => { for (let i = lines.length - 1; i >= 0; i--) if (re.test(lines[i]) && !skip.test(lines[i])) { const v = money(lines[i]).length ? money(lines[i]) : money(lines[i + 1] || ''); if (v.length) return v[v.length - 1]; } };
+  let amt = pick(/grand\s*total|total\s*(amount|due|sales|\(?rm)|jumlah\s*(besar|bayaran|perlu)|nett?\s*total/i) ?? pick(/total|jumlah|amount/i);
+  if (amt == null) { const all = lines.filter(l => !skip.test(l)).flatMap(money); if (all.length) amt = Math.max(...all); }
+  if (amt != null) out.amount = amt.toFixed(2);
+  const iso = (y, mo, d) => { y = +y < 100 ? 2000 + +y : +y; mo = +mo; d = +d; const x = new Date(y, mo - 1, d); return y > 2000 && y < 2100 && x.getMonth() === mo - 1 && x.getDate() === d ? `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` : ''; };
+  const all = lines.join('\n'); let x;
+  if ((x = all.match(/\b(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})\b/))) out.date = iso(x[1], x[2], x[3]);
+  if (!out.date && (x = all.match(/\b(\d{1,2})[-\/.](\d{1,2})[-\/.](20\d{2}|\d{2})\b/))) out.date = iso(x[3], x[2], x[1]);
+  if (!out.date && (x = all.match(/\b(\d{1,2})[ -](jan|feb|mar|apr|may|mei|jun|jul|aug|ogo|sep|oct|okt|nov|dec|dis)[a-z]*[ ,-]+(20\d{2}|\d{2})\b/i)))
+    out.date = iso(x[3], { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, mei: 5, jun: 6, jul: 7, aug: 8, ogo: 8, sep: 9, oct: 10, okt: 10, nov: 11, dec: 12, dis: 12 }[x[2].toLowerCase()], x[1]);
+  if (!out.date) delete out.date;
+  const name = lines.slice(0, 6).find(l => (l.match(/[a-z]/gi) || []).length >= 4 && (l.match(/[a-z]/gi) || []).length > l.length / 2 && !/receipt|resit|invoice|tax|welcome|selamat|cukai/i.test(l));
+  if (name) out.vendor = name.replace(/[^\w &'().\/-]+/g, '').trim().slice(0, 60);
+  const cat = [['Petrol', /petronas|shell|petron|caltex|bhp|ron ?9[57]|diesel/i], ['Tol & Parking', /parking|parkir|\btol\b|plus highway|touch ?'?n ?go/i], ['Pengangkutan', /grab|taxi|teksi|ktm|lrt|mrt|airasia|bas\b/i],
+    ['Telefon & Internet', /celcom|maxis|digi|unifi|u ?mobile|telekom|prepaid|topup/i], ['Perubatan', /klinik|clinic|farmasi|pharmacy|hospital|guardian|watsons/i], ['Pejabat & Alat Tulis', /stationery|alat tulis|popular|mr\.? ?diy|printing|fotostat/i],
+    ['Makan & Minum', /restoran|restaurant|kedai makan|nasi|roti|kopi|cafe|caf\u00e9|mamak|kfc|mcdonald|ayam|teh\b|food/i]].find(c => c[1].test(all));
+  if (cat) out.cat = cat[0];
+  return out;
+}
+let tessLoad = null;
+const loadTess = () => window.Tesseract ? Promise.resolve() : (tessLoad = tessLoad || new Promise((res, rej) => {
+  const el = document.createElement('script'); el.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  el.onload = res; el.onerror = () => { tessLoad = null; el.remove(); rej(new Error('offline')); }; document.head.appendChild(el);
+}));
+async function rcScan(file, d) {
+  let msg = '';
+  try {
+    await loadTess();
+    const found = rcParse((await Tesseract.recognize(file, 'eng')).data.text);
+    if (S.draft !== d) return;
+    /* only fill what the user has not typed themselves */
+    for (const k of ['vendor', 'amount', 'date', 'cat']) if (found[k] && (d.f[k] === d.blank[k])) d.f[k] = found[k];
+    msg = found.amount ? 'Diisi automatik. Sila semak sebelum Save.' : 'Jumlah tidak dapat dibaca. Sila isi sendiri.';
+  } catch (e) { if (S.draft !== d) return; msg = 'Tidak dapat baca gambar. Sila isi sendiri.'; }
+  d.scan = msg; save(); renderModal();
+}
+function rcOpen(f, scan) { S.draft = { kind: 'receipt', added: [], f, blank: { ...f }, scan }; save(); renderModal(); }
+$('#rcpick').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  if (!/^image\/(jpe?g|png|webp|gif|bmp)$/i.test(file.type)) return toast('Format tidak disokong', 'Guna gambar JPG atau PNG.', 'image', '#e5484d');
+  const id = uid(); try { await putFile(id, file); } catch (x) { return toast('Could not store image', 'Browser storage is unavailable.', 'image', '#e5484d'); }
+  const day = today(), f = { id: null, vendor: '', amount: '', date: rcMonth() === day.slice(0, 7) ? day : rcMonth() + '-01', cat: 'Lain-lain', note: '', img: { id, type: file.type, name: file.name } };
+  rcOpen(f, 'Sedang membaca resit… (kali pertama mengambil sedikit masa)'); S.draft.added.push(id); save();
+  rcScan(file, S.draft);
+});
+document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && 'rm' in t.dataset && t.value) { S.ui.rm = t.value; save(); render(); } });
+document.addEventListener('input', e => {
+  const t = e.target; if (!t || !t.dataset || !('rcto' in t.dataset)) return;
+  S.claimTo = t.value; save(); const a = $('#rctext'); if (a) a.value = rcClaimText(rcList(), t.value, rcMonth());
+});
+function rcDownload(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const rcById = el => S.receipts.find(r => r.id === el.dataset.id);
+const rcExt = img => (String((img && img.type) || '').split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace(/\W.*/, '');
+function RECEIPT_ACTIONS() {
+  return {
+    rcPick() { $('#rcpick').click(); },
+    rcStep(el) { const [y, mo] = rcMonth().split('-').map(Number), x = new Date(y, mo - 1 + +el.dataset.v, 1); S.ui.rm = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; save(); render(); },
+    async rcView(el) { const r = rcById(el); if (!r || !r.img) return; if (!urls[r.img.id]) { const b = await getFile(r.img.id); if (!b) return toast('Gambar tiada', 'Gambar belum dimuat turun.', 'image', '#e5484d'); urls[r.img.id] = URL.createObjectURL(b); } $('#lightbox').innerHTML = `<div class="lb" data-act="closeLb"><img src="${urls[r.img.id]}" alt=""></div>`; },
+    async rcDown(el) { const r = rcById(el); const b = r && r.img && await getFile(r.img.id); if (!b) return toast('Gambar tiada', 'Gambar belum dimuat turun.', 'image', '#e5484d'); rcDownload(b, `${r.date} ${(r.vendor || 'resit').replace(/[^\w &-]+/g, '')} ${rm(r.amount)}.${rcExt(r.img)}`); },
+    rcEdit(el) { const r = rcById(el); if (r) rcOpen({ id: r.id, vendor: r.vendor, amount: String(r.amount), date: r.date, cat: r.cat, note: r.note || '', img: r.img }, ''); },
+    rcSave() {
+      const d = S.draft, f = d.f, amount = Math.round(parseFloat(f.amount) * 100) / 100;
+      if (!(amount > 0) || !f.date) return toast('Belum lengkap', 'Isi jumlah dan tarikh resit.', 'bell', '#e5484d');
+      const now = Date.now(), data = { vendor: f.vendor.trim(), amount, date: f.date, cat: f.cat, note: f.note.trim(), img: f.img, updated: now };
+      const old = f.id && S.receipts.find(r => r.id === f.id);
+      if (old) Object.assign(old, data); else S.receipts.push({ id: uid(), created: now, ...data });
+      S.ui.rm = f.date.slice(0, 7); S.ui.rcat = ''; S.draft = null; save(); render();
+    },
+    rcDel(el) { const r = rcById(el); if (!r || !confirm(`Padam resit ${r.vendor || ''} ${rm(r.amount)}?`)) return; if (r.img) delFile(r.img.id); S.receipts = S.receipts.filter(x => x !== r); save(); render(); },
+    async rcCopy() { const a = $('#rctext'); try { await navigator.clipboard.writeText(a.value); } catch (e) { a.select(); document.execCommand('copy'); } toast('Disalin', 'Tampal dalam WhatsApp atau emel.', 'copy', '#2f9e6b'); },
+    rcText() { rcDownload(new Blob(['\ufeff' + $('#rctext').value.replace(/\n/g, '\r\n')], { type: 'text/plain' }), `Claim ${rcMonthName(rcMonth())}.txt`); }
+  };
+}
+/* OneDrive copy of each receipt photo: Receipt/<Year>/<MM - Month>/<date name amount>.jpg */
+function rcPlan() {
+  const used = new Set(), plan = {};
+  for (const r of [...(S.receipts || [])].sort((a, b) => a.created - b.created)) {
+    if (!r.img) continue;
+    const dir = `Receipt/${r.date.slice(0, 4)}/${r.date.slice(5, 7)} - ${RC_MONTHS[+r.date.slice(5, 7) - 1]}`;
+    let base = `${r.date} ${mClean(r.vendor || r.cat, 60)} ${rm(r.amount)}`;
+    if (used.has((dir + base).toLowerCase())) base += ' (' + String(r.id).slice(-5) + ')';
+    used.add((dir + base).toLowerCase());
+    plan[r.id] = { path: `${dir}/${base}.${rcExt(r.img)}`, img: r.img.id };
+  }
+  return plan;
+}
+async function mReceipts() {
+  S.mrc = S.mrc || {}; const plan = rcPlan(); let failed = 0, why = '';
+  const bad = e => { if (e.message === 'auth') throw e; failed++; why = e.message; };
+  for (const [rid, old] of Object.entries(S.mrc)) {
+    const w = plan[rid]; if (w && w.path === old.path && w.img === old.img) continue;
+    try { await mRemove(old.id); delete S.mrc[rid]; } catch (e) { bad(e); }
+  }
+  for (const [rid, w] of Object.entries(plan)) {
+    if (S.mrc[rid]) continue;
+    try { const b = await getFile(w.img); if (b) S.mrc[rid] = { id: await mUpload(w.path, b), path: w.path, img: w.img }; } catch (e) { bad(e); }
+  }
+  if (failed) toast('Receipt folder not updated', `${failed} resit failed. ${why}`, 'bell', '#e5484d');
+}
+
 /* ---------- Calendar (Google Calendar link + .ics) ---------- */
 function calWindow(t) {
   const p = n => String(n).padStart(2, '0'), cmp = d => `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
@@ -1837,7 +2006,7 @@ function exportIcs() {
   toast('Calendar file downloaded', 'Open Google Calendar → Settings → Import & export → Import.', 'cal', '#2f9e6b');
 }
 async function exportData() {
-  const ids = [...S.notes.flatMap(n => n.files || []), ...S.tasks.flatMap(t => t.images || [])].map(f => f.id), files = {};
+  const ids = [...S.notes.flatMap(n => n.files || []), ...S.tasks.flatMap(t => t.images || []), ...(S.receipts || []).map(r => r.img).filter(Boolean)].map(f => f.id), files = {};
   for (const id of ids) { try { const b = await getFile(id); if (b) files[id] = await blobToURL(b); } catch (e) {} }
   const data = JSON.parse(JSON.stringify(S)); data.draft = null; data.auth = false;
   const blob = new Blob([JSON.stringify({ app: 'tms', v: 1, user: CUR, exported: Date.now(), data, files })], { type: 'application/json' });
@@ -1851,11 +2020,11 @@ async function restoreData(file) {
   let j; try { j = JSON.parse(await file.text()); } catch (e) { return toast('Restore failed', 'That is not a valid backup file.', 'up', '#e5484d'); }
   if (!j || j.app !== 'tms' || !j.data || !Array.isArray(j.data.tasks)) return toast('Restore failed', 'That is not a TMS backup file.', 'up', '#e5484d');
   if (!confirm(`Restore backup from ${new Date(j.exported).toLocaleString(LOC)}?\nThis replaces the data currently in this account (${S.tasks.length} tasks, ${S.notes.length} notes).`)) return;
-  const keepMap = S.fmap || {}, keepMir = S.mir || {}, restored = Object.keys(j.files || {});
+  const keepMap = S.fmap || {}, keepMir = S.mir || {}, keepRc = S.mrc || {}, restored = Object.keys(j.files || {});
   for (const [id, url] of Object.entries(j.files || {})) { try { await putFile(id, await (await fetch(url)).blob()); delete urls[id]; } catch (e) {} }
   S = Object.assign(seed(), j.data); S.ui = S.ui || {}; S.ui.detail = null; S.draft = null; S.auth = true; S.lastBackup = Date.now();
-  ['log', 'vault', 'folders', 'keep', 'notes', 'projects', 'tasks'].forEach(k => S[k] = S[k] || []); S.hist = S.hist || {};
-  S.fmap = keepMap; S.mir = keepMir; S.upq = isCloud() ? restored : [];
+  ['receipts', 'log', 'vault', 'folders', 'keep', 'notes', 'projects', 'tasks'].forEach(k => S[k] = S[k] || []); S.hist = S.hist || {};
+  S.fmap = keepMap; S.mir = keepMir; S.mrc = keepRc; S.upq = isCloud() ? restored : [];
   fresh = true; save(); flush(); render();
   toast('Backup restored', `${S.tasks.length} tasks, ${S.notes.length} notes, ${S.vault.length} vault entries.`, 'up', '#2f9e6b');
 }
