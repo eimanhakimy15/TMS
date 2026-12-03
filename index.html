@@ -1640,6 +1640,7 @@ async function gPush() {
     for (const id of [...S.upq]) {
       try { const b = await getFileLocal(id); if (b) S.fmap[id] = await cloudUpload('f_' + id, b, S.fmap[id]); S.upq = S.upq.filter(x => x !== id); } catch (e) { if (e.message === 'auth') throw e; }
     }
+    if (isM()) await mMirror();
     const mod = S._mod = S._mod || Date.now(), payload = JSON.parse(JSON.stringify(S)); payload.draft = null; delete payload.auth;
     gFileId = await cloudUpload('tms-data.json', new Blob([JSON.stringify(payload)], { type: 'application/json' }), gFileId);
     flush();
@@ -1689,6 +1690,7 @@ function mInit() {
   }
   return mReady;
 }
+const mPath = p => p.split('/').map(encodeURIComponent).join('/');
 const mAccount = () => mPca.getAllAccounts().find(a => 'm_' + a.homeAccountId === CUR);
 function mKeep(r) { mTok = r.accessToken; mExp = r.expiresOn ? r.expiresOn.getTime() - 90000 : Date.now() + 3e6; return mTok; }
 async function mToken(interactive) {
@@ -1706,9 +1708,9 @@ async function mf(url, opts = {}) {
   if (!r.ok) { const e = new Error('onedrive ' + r.status); e.status = r.status; throw e; }
   return r;
 }
-async function mFind(name) { try { return await (await mf(`${GRAPH}/special/approot:/${encodeURIComponent(name)}?select=id`)).json(); } catch (e) { if (e.status === 404) return null; throw e; } }
+async function mFind(name) { try { return await (await mf(`${GRAPH}/special/approot:/${mPath(name)}?select=id`)).json(); } catch (e) { if (e.status === 404) return null; throw e; } }
 async function mUpload(name, blob, id) {
-  const target = id ? `${GRAPH}/items/${id}` : `${GRAPH}/special/approot:/${encodeURIComponent(name)}:`;
+  const target = id ? `${GRAPH}/items/${id}` : `${GRAPH}/special/approot:/${mPath(name)}:`;
   const type = blob.type || 'application/octet-stream';
   if (blob.size <= 4e6) return (await (await mf(`${target}/content`, { method: 'PUT', headers: { 'Content-Type': type }, body: blob })).json()).id;
   /* large files go up in 5 MiB pieces (must be a multiple of 320 KiB); the upload URL needs no token */
@@ -1734,6 +1736,60 @@ async function msLogin() {
   mKeep(res);
   const a = res.account;
   await openCloudAccount({ name: a.name || a.username, username: a.username, microsoft: true, sub: 'm_' + a.homeAccountId });
+}
+
+/* ---------- OneDrive readable copies: Task/<Project>/<Task>.txt + its screenshots ----------
+   One-way: TMS writes these; editing them in OneDrive does not change TMS.
+   Saved usernames and passwords are deliberately left out. */
+const mClean = (t, max = 80) => (String(t || '').replace(/["*:<>?\/\\|#%\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).replace(/^[~. ]+|[. ]+$/g, '')) || 'Untitled';
+const mHash = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + '.' + t.length; };
+function mTaskText(t) {
+  const p = proj(t.projectId), links = (t.links || []).filter(l => l.label || l.url);
+  return ['Task: ' + (t.title || 'Untitled'), 'Project: ' + (p ? p.name : 'No project'), 'Status: ' + (STATUS[t.status] || STATUS.todo)[0], 'Priority: ' + (PRI[t.priority] || t.priority),
+    'Due date: ' + (t.due || '-'), 'Reminder: ' + (t.remind ? t.remind.replace('T', ' ') : '-'), '', 'Description:', t.desc || '-',
+    ...(links.length ? ['', 'Links:', ...links.map(l => '- ' + [l.label, String(l.url || '').replace(/\/\/[^\/@\s]+@/, '//')].filter(Boolean).join(': '))] : []),
+    '', 'This copy is written by TMS. Changes made here are not read back.'].join('\r\n');
+}
+/* where every file of every task belongs; same-named tasks get a short id so they never overwrite each other */
+function mPlan() {
+  const used = new Set(), plan = {};
+  for (const t of [...S.tasks].sort((a, b) => (a.created || 0) - (b.created || 0) || String(a.id).localeCompare(b.id))) {
+    const p = proj(t.projectId), dir = 'Task/' + mClean(p ? p.name : 'No project'); let base = mClean(t.title);
+    if (used.has((dir + '/' + base).toLowerCase())) base += ' (' + String(t.id).slice(-5) + ')';
+    used.add((dir + '/' + base).toLowerCase());
+    plan[t.id] = { t, path: `${dir}/${base}.txt`, imgs: (t.images || []).map((im, i) => ({ id: im.id, path: `${dir}/${base} - image ${i + 1}.${mClean((String(im.type || '').split('/')[1] || 'png').split('+')[0], 5)}` })) };
+  }
+  return plan;
+}
+const mRemove = async id => { try { await mf(`${GRAPH}/items/${id}`, { method: 'DELETE' }); } catch (e) { if (e.status !== 404) throw e; } };
+async function mMirror() {
+  S.mir = S.mir || {};
+  const plan = mPlan(); let failed = 0;
+  /* 1) remove files of deleted, renamed or moved tasks and of removed images (all removals before any upload) */
+  for (const [tid, old] of Object.entries(S.mir)) {
+    const want = plan[tid];
+    try {
+      if (old.id && (!want || want.path !== old.path)) { await mRemove(old.id); delete old.id; }
+      for (const [fid, f] of Object.entries(old.img || {})) {
+        const w = want && want.imgs.find(x => x.id === fid);
+        if (!w || w.path !== f.path) { await mRemove(f.id); delete old.img[fid]; }
+      }
+      if (!want && !old.id && !Object.keys(old.img || {}).length) delete S.mir[tid];
+    } catch (e) { if (e.message === 'auth') throw e; failed++; }
+  }
+  /* 2) write what is new or changed */
+  for (const [tid, want] of Object.entries(plan)) {
+    const m = S.mir[tid] = S.mir[tid] || { img: {} }; m.img = m.img || {};
+    try {
+      const text = mTaskText(want.t), hash = mHash(text);
+      if (!m.id || m.hash !== hash) { m.id = await mUpload(want.path, new Blob(['\ufeff' + text], { type: 'text/plain' })); m.path = want.path; m.hash = hash; }
+      for (const im of want.imgs) {
+        if (m.img[im.id]) continue;
+        const b = await getFile(im.id); if (b) m.img[im.id] = { id: await mUpload(im.path, b), path: im.path };
+      }
+    } catch (e) { if (e.message === 'auth') throw e; failed++; }
+  }
+  if (failed) console.warn('OneDrive task copies not written:', failed);
 }
 
 /* ---------- one interface for both clouds ---------- */
@@ -1795,11 +1851,11 @@ async function restoreData(file) {
   let j; try { j = JSON.parse(await file.text()); } catch (e) { return toast('Restore failed', 'That is not a valid backup file.', 'up', '#e5484d'); }
   if (!j || j.app !== 'tms' || !j.data || !Array.isArray(j.data.tasks)) return toast('Restore failed', 'That is not a TMS backup file.', 'up', '#e5484d');
   if (!confirm(`Restore backup from ${new Date(j.exported).toLocaleString(LOC)}?\nThis replaces the data currently in this account (${S.tasks.length} tasks, ${S.notes.length} notes).`)) return;
-  const keepMap = S.fmap || {}, restored = Object.keys(j.files || {});
+  const keepMap = S.fmap || {}, keepMir = S.mir || {}, restored = Object.keys(j.files || {});
   for (const [id, url] of Object.entries(j.files || {})) { try { await putFile(id, await (await fetch(url)).blob()); delete urls[id]; } catch (e) {} }
   S = Object.assign(seed(), j.data); S.ui = S.ui || {}; S.ui.detail = null; S.draft = null; S.auth = true; S.lastBackup = Date.now();
   ['log', 'vault', 'folders', 'keep', 'notes', 'projects', 'tasks'].forEach(k => S[k] = S[k] || []); S.hist = S.hist || {};
-  S.fmap = keepMap; S.upq = isCloud() ? restored : [];
+  S.fmap = keepMap; S.mir = keepMir; S.upq = isCloud() ? restored : [];
   fresh = true; save(); flush(); render();
   toast('Backup restored', `${S.tasks.length} tasks, ${S.notes.length} notes, ${S.vault.length} vault entries.`, 'up', '#2f9e6b');
 }
