@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TMS – Task Management System</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js" defer></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%235b9bff'/%3E%3Cstop offset='1' stop-color='%233358e8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Cg fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round' transform='translate(14 14) scale(1.5)'%3E%3Cpath d='M9 3h6a1 1 0 0 1 1 1v2H8V4a1 1 0 0 1 1-1z M16 5h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2 M9 14l2 2 4-4'/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root{
@@ -763,6 +764,8 @@ const PRI_W = { high: 0, med: 1, low: 2 };
 /* ---------- Storage: localStorage + auto-save ---------- */
 /* Paste your Google OAuth Client ID here to turn on "Continue with Google" + Google Drive storage */
 const GOOGLE_CLIENT_ID = '989127213597-8nvulks4kfhhh74l7nn44ov5tea73snp.apps.googleusercontent.com';
+/* Paste your Microsoft (Entra) Application (client) ID here to turn on "Continue with Microsoft" + OneDrive storage */
+const MS_CLIENT_ID = '';
 /* ---- Accounts (stored in this browser) & per-user data ---- */
 const BASE = 'eiman.dashboard.v1', USERS_KEY = 'tms.users', SESS_KEY = 'tms.session';
 const mem = {}; /* fallback if the browser blocks storage (data then lasts until the tab closes) */
@@ -783,6 +786,9 @@ async function ensureDefaultUser() {
 }
 function gMeStored(c) { try { const m = JSON.parse(lsGet('tms.gme')); return m && m.sub === c ? m : null; } catch (e) { return null; } }
 function isG() { return CUR.startsWith('g_'); }
+function isM() { return CUR.startsWith('m_'); }
+function isCloud() { return isG() || isM(); }
+const cloudName = () => isM() ? 'OneDrive' : 'Google Drive';
 let CUR = lsGet(SESS_KEY) || '', ME = getUsers().find(u => u.username === CUR) || gMeStored(CUR);
 if (!ME) CUR = '';
 let KEY = keyFor(CUR || 'eiman');
@@ -810,7 +816,7 @@ function load() {
   return seed();
 }
 let saveT;
-function save() { S._mod = Date.now(); clearTimeout(saveT); saveT = setTimeout(flush, 200); if (isG()) schedulePush(); }
+function save() { S._mod = Date.now(); clearTimeout(saveT); saveT = setTimeout(flush, 200); if (isCloud()) schedulePush(); }
 function flush() {
   if (!CUR) return;
   try { snap(); localStorage.setItem(KEY, JSON.stringify(S)); const el = $('#saved'); if (el) el.textContent = 'Auto-saved · ' + new Date().toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
@@ -828,14 +834,14 @@ const dbp = new Promise((res, rej) => {
 dbp.catch(() => {});
 const idb = async (mode, fn) => { const db = await dbp; return new Promise((res, rej) => { const t = db.transaction('f', mode), q = fn(t.objectStore('f')); t.oncomplete = () => res(q.result); t.onerror = () => rej(t.error); }); };
 const getFileLocal = id => idb('readonly', s => s.get(id));
-const putFile = async (id, blob) => { await idb('readwrite', s => s.put(blob, id)); if (isG()) { S.upq = S.upq || []; S.upq.push(id); schedulePush(); } };
+const putFile = async (id, blob) => { await idb('readwrite', s => s.put(blob, id)); if (isCloud()) { S.upq = S.upq || []; S.upq.push(id); schedulePush(); } };
 const getFile = async id => {
   let b = await getFileLocal(id);
-  if (!b && isG() && S.fmap && S.fmap[id]) { try { b = await (await gf(`${DRIVE}/files/${S.fmap[id]}?alt=media`)).blob(); await idb('readwrite', s => s.put(b, id)); } catch (e) {} }
+  if (!b && isCloud() && S.fmap && S.fmap[id]) { try { b = await cloudBlob(S.fmap[id]); await idb('readwrite', s => s.put(b, id)); } catch (e) {} }
   return b;
 };
 const delFile = id => {
-  if (isG()) { S.upq = (S.upq || []).filter(x => x !== id); if (S.fmap && S.fmap[id]) { gf(`${DRIVE}/files/${S.fmap[id]}`, { method: 'DELETE' }).catch(() => {}); delete S.fmap[id]; } }
+  if (isCloud()) { S.upq = (S.upq || []).filter(x => x !== id); if (S.fmap && S.fmap[id]) { cloudDelete(S.fmap[id]).catch(() => {}); delete S.fmap[id]; } }
   return idb('readwrite', s => s.delete(id));
 };
 const urls = {};
@@ -960,7 +966,7 @@ function render() {
       ${S.projects.map(p => `<button class="nav ${U.view === 'tasks' && U.project === p.id ? 'on' : ''}" data-act="filterProject" data-id="${p.id}">${glyph(p.icon, p.color)}<span>${esc(p.name)}</span><em class="cnt">${S.tasks.filter(t => t.projectId === p.id && t.status !== 'done').length}</em></button>`).join('')}
       <div class="side-foot">
         ${!S.notice ? `<button class="btn sm" data-act="enableNotice">${ic('bell')}<span>Enable notifications</span></button>` : ''}
-        ${isG() ? gStatHtml() : ''}
+        ${isCloud() ? gStatHtml() : ''}
         <div class="lrow" style="gap:6px"><button class="btn sm" style="flex:1" data-act="exportData" title="Download a backup file">${ic('down')}<span>Backup</span></button><button class="btn sm" style="flex:1" data-act="pickImport" title="Restore from a backup file">${ic('up')}<span>Restore</span></button></div>
         <div class="lrow" style="margin-top:6px"><button class="btn sm" style="flex:1" data-act="exportIcs" title="Download due dates as a calendar file (.ics) for Google Calendar, Outlook or Apple Calendar">${ic('cal')}<span>Export calendar (.ics)</span></button></div>
         <div class="saved" id="saved">Auto-save on</div>
@@ -1007,7 +1013,7 @@ function renderLogin() {
       <label class="field"><span>Password</span><div class="pw"><input name="p" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" placeholder="${reg ? 'At least 4 characters' : 'Enter your password'}"><button type="button" class="ibtn" data-act="reveal" title="Show">${ic('eye')}</button></div></label>
       <div class="err" id="lerr"></div>
       <button class="btn primary full">${reg ? 'Create Account' : 'Sign In'}</button>
-      ${GOOGLE_CLIENT_ID ? `<div class="or"><span>or</span></div><button type="button" class="btn gbtn full" data-act="googleLogin"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg> Continue with Google</button><p class="ghint">Your data is saved in your own Google Drive.</p>` : ''}
+      ${GOOGLE_CLIENT_ID || MS_CLIENT_ID ? `<div class="or"><span>or</span></div>${GOOGLE_CLIENT_ID ? `<button type="button" class="btn gbtn full" data-act="googleLogin"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg> Continue with Google</button>` : ''}${MS_CLIENT_ID ? `<button type="button" class="btn gbtn full" style="margin-top:8px" data-act="msLogin"><svg width="18" height="18" viewBox="0 0 21 21"><path fill="#f25022" d="M1 1h9v9H1z"/><path fill="#7fba00" d="M11 1h9v9h-9z"/><path fill="#00a4ef" d="M1 11h9v9H1z"/><path fill="#ffb900" d="M11 11h9v9h-9z"/></svg> Continue with Microsoft</button>` : ''}<p class="ghint">Your data is saved in your own ${[GOOGLE_CLIENT_ID && 'Google Drive', MS_CLIENT_ID && 'OneDrive'].filter(Boolean).join(' or ')}.</p>` : ''}
       <div class="by">Created by <b>Eiman Hakimy</b></div>
     </form>
   </div>`;
@@ -1361,7 +1367,7 @@ const A = {
   calPick(el) { const k = el.dataset.k, d = new Date(k + 'T00:00'); if (d.getMonth() !== CAL.m || d.getFullYear() !== CAL.y) { CAL.y = d.getFullYear(); CAL.m = d.getMonth(); } CAL.sel = CAL.sel === k ? null : k; calRefresh(); },
   toggleSb() { if (!IS_MOB()) return; SB_CLOSED = !SB_CLOSED; const a = $('.app'); if (a) a.classList.toggle('sc', SB_CLOSED); },
   addGcal() { gcalAdd(S.tasks.find(x => x.id === S.ui.detail)); }, exportIcs,
-  exportData, googleLogin, gSync() { return (gStatus === 'ok' || gStatus === 'busy') ? gPush() : gReconnect(); },
+  exportData, googleLogin, msLogin, gSync() { return (gStatus === 'ok' || gStatus === 'busy') ? gPush() : gReconnect(); },
   pickImport() { $('#restorepick').click(); },
   noteProject(el) { S.ui.np = el.dataset.id; save(); render(); },
   pickKeepFiles() { $('#keepfiles').click(); },
@@ -1411,7 +1417,7 @@ const A = {
   enableNotice,
   async logout() {
     S.draft = null; S.ui.detail = null; flush();
-    if (isG()) { try { if (gStatus !== 'ok') await gPush(); } catch (e) {} if (gStatus === 'ok') lsDel(KEY); gTok = null; gFileId = null; lsDel('tms.gme'); }
+    if (isCloud()) { try { if (gStatus !== 'ok') await gPush(); } catch (e) {} if (gStatus === 'ok') lsDel(KEY); if (isM()) await mForget(); gTok = null; gFileId = null; lsDel('tms.gme'); }
     CUR = ''; ME = null; lsDel(SESS_KEY); S = seed(); S.auth = false; authMode = 'login'; $('#modal').innerHTML = ''; render(); },
   newTask() { S.ui.detail = null; S.draft = { kind: 'task', added: [], removed: [], f: { id: null, title: '', desc: '', projectId: S.ui.project || '', status: 'todo', priority: 'med', due: '', remind: '', links: [], images: [] } }; save(); renderModal(); },
   openTask(el) { if (!S.tasks.some(x => x.id === el.dataset.id)) return; S.ui.detail = el.dataset.id; save(); renderModal(); },
@@ -1587,7 +1593,7 @@ document.addEventListener('drop', e => { const z = e.target.closest('.dz'); if (
 
 /* ---------- Google Drive sync (each user's own Drive, hidden appDataFolder) ---------- */
 const DRIVE = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
-let gTok = null, gExp = 0, gClient = null, gFileId = null, gPushT = null, gBusy = false, gLastChk = 0, gStatus = isG() ? 'off' : 'ok';
+let gTok = null, gExp = 0, gClient = null, gFileId = null, gPushT = null, gBusy = false, gLastChk = 0, gStatus = isCloud() ? 'off' : 'ok';
 const gReady = () => !!(window.google && google.accounts && google.accounts.oauth2);
 function gInit() {
   if (gClient) return true; if (!GOOGLE_CLIENT_ID || !gReady()) return false;
@@ -1621,44 +1627,46 @@ async function gUpload(name, blob, existingId) {
   const r = await gf(`${UP}/files${existingId ? '/' + existingId : ''}?uploadType=multipart&fields=id`, { method: existingId ? 'PATCH' : 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body });
   return (await r.json()).id;
 }
-const gStatHtml = () => { const m = { ok: ['Synced to Google Drive', 'ok'], busy: ['Syncing…', 'busy'], dirty: ['Saving to Drive…', 'busy'], err: ['Reconnect to Google Drive', 'err'], off: ['Reconnect to Google Drive', 'err'] }[gStatus]; return `<button class="gstat ${m[1]}" id="gstat" data-act="gSync" title="Your data lives in your Google Drive">${m[0]}</button>`; };
+const gStatHtml = () => { const n = cloudName(), m = { ok: ['Synced to ' + n, 'ok'], busy: ['Syncing…', 'busy'], dirty: ['Saving to ' + n + '…', 'busy'], err: ['Reconnect to ' + n, 'err'], off: ['Reconnect to ' + n, 'err'] }[gStatus]; return `<button class="gstat ${m[1]}" id="gstat" data-act="gSync" title="Your data lives in your ${n}">${m[0]}</button>`; };
 function gSet(s) { gStatus = s; const el = $('#gstat'); if (el) el.outerHTML = gStatHtml(); }
-function schedulePush() { if (!isG()) return; clearTimeout(gPushT); if (gStatus !== 'busy') gSet('dirty'); gPushT = setTimeout(gPush, 2500); }
+function schedulePush() { if (!isCloud()) return; clearTimeout(gPushT); if (gStatus !== 'busy') gSet('dirty'); gPushT = setTimeout(gPush, 2500); }
 async function gPush() {
-  if (!isG()) return; if (gBusy) return schedulePush();
+  if (!isCloud()) return; if (gBusy) return schedulePush();
   gBusy = true; gSet('busy');
   try {
-    if (!gTok || Date.now() >= gExp) await gToken('');
-    if (!gFileId) { const f = await gFind('tms-data.json'); gFileId = f ? f.id : null; }
+    await cloudAuth();
+    if (!gFileId) { const f = await cloudFind('tms-data.json'); gFileId = f ? f.id : null; }
     S.fmap = S.fmap || {}; S.upq = S.upq || [];
     for (const id of [...S.upq]) {
-      try { const b = await getFileLocal(id); if (b) S.fmap[id] = await gUpload('f_' + id, b, S.fmap[id]); S.upq = S.upq.filter(x => x !== id); } catch (e) { if (e.message === 'auth') throw e; }
+      try { const b = await getFileLocal(id); if (b) S.fmap[id] = await cloudUpload('f_' + id, b, S.fmap[id]); S.upq = S.upq.filter(x => x !== id); } catch (e) { if (e.message === 'auth') throw e; }
     }
     const mod = S._mod = S._mod || Date.now(), payload = JSON.parse(JSON.stringify(S)); payload.draft = null; delete payload.auth;
-    gFileId = await gUpload('tms-data.json', new Blob([JSON.stringify(payload)], { type: 'application/json' }), gFileId);
+    gFileId = await cloudUpload('tms-data.json', new Blob([JSON.stringify(payload)], { type: 'application/json' }), gFileId);
     flush();
     if (S._mod > mod) { gBusy = false; return schedulePush(); }
     gSet('ok');
   } catch (e) { gSet('err'); }
   gBusy = false;
 }
-async function gPull() { const f = await gFind('tms-data.json'); if (!f) return null; gFileId = f.id; return (await gf(`${DRIVE}/files/${f.id}?alt=media`)).json(); }
+async function gPull() { const f = await cloudFind('tms-data.json'); if (!f) return null; gFileId = f.id; return JSON.parse(await (await cloudBlob(f.id)).text()); }
 async function gCheck() {
-  if (!isG() || !gTok || gBusy || S.draft || Date.now() - gLastChk < 20000) return; gLastChk = Date.now();
+  if (!isCloud() || !(isM() ? mTok : gTok) || gBusy || S.draft || Date.now() - gLastChk < 20000) return; gLastChk = Date.now();
   try {
     const rem = await gPull();
-    if (rem && (rem._mod || 0) > (S._mod || 0)) { lsSet(KEY, JSON.stringify(rem)); S = load(); S.auth = true; render(); toast('Updated from Google Drive', 'Latest changes loaded.', 'down', '#2f9e6b'); }
+    if (rem && (rem._mod || 0) > (S._mod || 0)) { lsSet(KEY, JSON.stringify(rem)); S = load(); S.auth = true; render(); toast('Updated from ' + cloudName(), 'Latest changes loaded.', 'down', '#2f9e6b'); }
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) gCheck(); });
 async function gReconnect() {
-  try { await gToken(''); } catch (e) { return toast('Could not connect', 'Allow the Google popup, then try again.', 'bell', '#e5484d'); }
+  try { await cloudAuth(true); } catch (e) { return toast('Could not connect', 'Allow the sign-in popup, then try again.', 'bell', '#e5484d'); }
   gLastChk = 0; await gCheck(); await gPush();
 }
 async function googleLogin() {
   try { await gToken('select_account'); } catch (e) { return toast('Google sign-in failed', 'Allow popups for this site and try again.', 'bell', '#e5484d'); }
   let ui; try { ui = await (await gf('https://www.googleapis.com/oauth2/v3/userinfo')).json(); } catch (e) { return toast('Google sign-in failed', 'Could not read your Google profile.', 'bell', '#e5484d'); }
-  const user = { name: ui.name || ui.email, username: ui.email, google: true, sub: 'g_' + ui.sub, picture: ui.picture };
+  await openCloudAccount({ name: ui.name || ui.email, username: ui.email, google: true, sub: 'g_' + ui.sub, picture: ui.picture });
+}
+async function openCloudAccount(user) {
   CUR = user.sub; ME = user; lsSet(SESS_KEY, CUR); lsSet('tms.gme', JSON.stringify(user)); KEY = keyFor(CUR); gFileId = null;
   const hasLocal = !!lsGet(KEY); let remote = null; try { remote = await gPull(); } catch (e) {}
   if (remote && (!hasLocal || (remote._mod || 0) >= ((JSON.parse(lsGet(KEY)) || {})._mod || 0))) { lsSet(KEY, JSON.stringify(remote)); S = load(); }
@@ -1666,9 +1674,76 @@ async function googleLogin() {
   S.auth = true; fresh = true; authMode = 'login'; gSet('ok'); save(); flush(); render();
   if (!remote) gPush();
   if ('Notification' in window && Notification.permission === 'granted') S.notice = true;
-  toast('Welcome, ' + user.name.split(' ')[0], remote ? 'Your data was loaded from Google Drive.' : 'Your data will be saved in your Google Drive.', 'check', '#2f9e6b');
+  toast('Welcome, ' + user.name.split(' ')[0], remote ? `Your data was loaded from ${cloudName()}.` : `Your data will be saved in your ${cloudName()}.`, 'check', '#2f9e6b');
   checkReminders();
 }
+
+/* ---------- OneDrive (Microsoft Graph, the app's own folder: Apps/<app name>) ---------- */
+const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive', MS_SCOPES = ['User.Read', 'Files.ReadWrite.AppFolder'];
+let mPca = null, mTok = null, mExp = 0, mReady = null;
+function mInit() {
+  if (!MS_CLIENT_ID || !window.msal) return Promise.reject(new Error('Microsoft is not ready yet'));
+  if (!mReady) {
+    mPca = new msal.PublicClientApplication({ auth: { clientId: MS_CLIENT_ID, authority: 'https://login.microsoftonline.com/common', redirectUri: new URL('auth.html', location.href.split(/[?#]/)[0]).href }, cache: { cacheLocation: 'localStorage' } });
+    mReady = mPca.initialize().catch(e => { mReady = null; throw e; });
+  }
+  return mReady;
+}
+const mAccount = () => mPca.getAllAccounts().find(a => 'm_' + a.homeAccountId === CUR);
+function mKeep(r) { mTok = r.accessToken; mExp = r.expiresOn ? r.expiresOn.getTime() - 90000 : Date.now() + 3e6; return mTok; }
+async function mToken(interactive) {
+  if (mTok && Date.now() < mExp) return mTok;
+  await mInit();
+  const account = mAccount(); if (!account) { if (!interactive) throw new Error('auth'); const r = await mPca.loginPopup({ scopes: MS_SCOPES, loginHint: ME && ME.username }); return mKeep(r); }
+  try { return mKeep(await mPca.acquireTokenSilent({ scopes: MS_SCOPES, account })); }
+  catch (e) { if (!interactive) throw e; return mKeep(await mPca.acquireTokenPopup({ scopes: MS_SCOPES, account })); }
+}
+async function mForget() { mTok = null; try { await mInit(); const account = mAccount(); if (account) await mPca.clearCache({ account }); } catch (e) {} }
+async function mf(url, opts = {}) {
+  const t = await mToken(false);
+  const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + t } });
+  if (r.status === 401) { mTok = null; throw new Error('auth'); }
+  if (!r.ok) { const e = new Error('onedrive ' + r.status); e.status = r.status; throw e; }
+  return r;
+}
+async function mFind(name) { try { return await (await mf(`${GRAPH}/special/approot:/${encodeURIComponent(name)}?select=id`)).json(); } catch (e) { if (e.status === 404) return null; throw e; } }
+async function mUpload(name, blob, id) {
+  const target = id ? `${GRAPH}/items/${id}` : `${GRAPH}/special/approot:/${encodeURIComponent(name)}:`;
+  const type = blob.type || 'application/octet-stream';
+  if (blob.size <= 4e6) return (await (await mf(`${target}/content`, { method: 'PUT', headers: { 'Content-Type': type }, body: blob })).json()).id;
+  /* large files go up in 5 MiB pieces (must be a multiple of 320 KiB); the upload URL needs no token */
+  const ses = await (await mf(`${target}/createUploadSession`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace' } }) })).json();
+  const step = 327680 * 16; let last;
+  for (let at = 0; at < blob.size; at += step) {
+    const end = Math.min(at + step, blob.size);
+    last = await fetch(ses.uploadUrl, { method: 'PUT', headers: { 'Content-Range': `bytes ${at}-${end - 1}/${blob.size}` }, body: blob.slice(at, end) });
+    if (!last.ok) throw new Error('upload');
+  }
+  return (await last.json()).id;
+}
+/* /content redirects, which browsers block with a token, so use the short-lived download link instead */
+async function mBlob(id) {
+  const j = await (await mf(`${GRAPH}/items/${id}?select=id,@microsoft.graph.downloadUrl`)).json();
+  const r = await fetch(j['@microsoft.graph.downloadUrl'], { cache: 'no-store' }); if (!r.ok) throw new Error('download');
+  return r.blob();
+}
+async function msLogin() {
+  let res;
+  try { await mInit(); res = await mPca.loginPopup({ scopes: MS_SCOPES, prompt: 'select_account' }); }
+  catch (e) { return toast('Microsoft sign-in failed', 'Allow popups for this site and try again.', 'bell', '#e5484d'); }
+  mKeep(res);
+  const a = res.account;
+  await openCloudAccount({ name: a.name || a.username, username: a.username, microsoft: true, sub: 'm_' + a.homeAccountId });
+}
+
+/* ---------- one interface for both clouds ---------- */
+function cloudAuth(interactive) { return isM() ? mToken(interactive) : ((gTok && Date.now() < gExp) ? Promise.resolve(gTok) : gToken('')); }
+const cloudFind = name => isM() ? mFind(name) : gFind(name);
+const cloudUpload = (name, blob, id) => isM() ? mUpload(name, blob, id) : gUpload(name, blob, id);
+const cloudBlob = async id => isM() ? mBlob(id) : (await gf(`${DRIVE}/files/${id}?alt=media`)).blob();
+const cloudDelete = id => isM() ? mf(`${GRAPH}/items/${id}`, { method: 'DELETE' }) : gf(`${DRIVE}/files/${id}`, { method: 'DELETE' });
+/* after a page reload, reconnect to OneDrive quietly if Microsoft still remembers the sign-in */
+addEventListener('load', async () => { if (!isM()) return; try { await mToken(false); gLastChk = 0; await gCheck(); await gPush(); } catch (e) { gSet('off'); } });
 
 /* ---------- Backup / Restore ---------- */
 const blobToURL = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
@@ -1720,9 +1795,11 @@ async function restoreData(file) {
   let j; try { j = JSON.parse(await file.text()); } catch (e) { return toast('Restore failed', 'That is not a valid backup file.', 'up', '#e5484d'); }
   if (!j || j.app !== 'tms' || !j.data || !Array.isArray(j.data.tasks)) return toast('Restore failed', 'That is not a TMS backup file.', 'up', '#e5484d');
   if (!confirm(`Restore backup from ${new Date(j.exported).toLocaleString(LOC)}?\nThis replaces the data currently in this account (${S.tasks.length} tasks, ${S.notes.length} notes).`)) return;
+  const keepMap = S.fmap || {}, restored = Object.keys(j.files || {});
   for (const [id, url] of Object.entries(j.files || {})) { try { await putFile(id, await (await fetch(url)).blob()); delete urls[id]; } catch (e) {} }
   S = Object.assign(seed(), j.data); S.ui = S.ui || {}; S.ui.detail = null; S.draft = null; S.auth = true; S.lastBackup = Date.now();
   ['log', 'vault', 'folders', 'keep', 'notes', 'projects', 'tasks'].forEach(k => S[k] = S[k] || []); S.hist = S.hist || {};
+  S.fmap = keepMap; S.upq = isCloud() ? restored : [];
   fresh = true; save(); flush(); render();
   toast('Backup restored', `${S.tasks.length} tasks, ${S.notes.length} notes, ${S.vault.length} vault entries.`, 'up', '#2f9e6b');
 }
