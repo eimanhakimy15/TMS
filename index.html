@@ -699,15 +699,20 @@ a.btn.primary{color:#fff}
 .rc-chip.on .rc-ic{background:rgba(255,255,255,.22)}.rc-chip.on .rc-share{background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.3) var(--p))}
 .rc-cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 .rc-list{display:flex;flex-direction:column;gap:10px;min-width:0}
-.rc-item{display:flex;align-items:center;gap:14px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);transition:transform .15s,border-color .15s}
-.rc-item:hover{transform:translateY(-2px);border-color:var(--c)}
-.rc-thumb{width:64px;height:64px;flex:0 0 64px;border-radius:12px;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);cursor:pointer}
-.rc-thumb img{width:100%;height:100%;object-fit:cover}.rc-thumb img[src]+svg{display:none}.rc-thumb img:not([src]){display:none}
-.rc-info{flex:1;min-width:0}.rc-info b{display:block;overflow-wrap:anywhere}.rc-info small{color:var(--sub);display:block}
-.rc-tag{display:inline-block;margin-top:4px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
-.rc-end{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.rc-amt{font-size:18px;font-weight:700;white-space:nowrap}
-.rc-acts{display:flex;gap:4px}.rc-acts button{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--fill)}
-.rc-acts button:hover{background:var(--fill2)}.rc-acts .del{color:#e5484d}
+.rc-item{display:flex;align-items:stretch;background:var(--panel);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);transition:transform .18s,box-shadow .18s}
+.rc-item:hover{transform:translateY(-3px);box-shadow:0 14px 30px color-mix(in srgb,var(--c) 22%,transparent)}
+.rc-main{display:flex;gap:16px;align-items:center;flex:1;min-width:0;padding:14px}
+.rc-thumb{position:relative;width:96px;height:108px;flex:0 0 96px;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c);cursor:pointer}
+.rc-thumb>.i{width:30px;height:30px;margin-bottom:26px}.rc-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.rc-thumb img[src]~.i{display:none}.rc-thumb img:not([src]){display:none}
+.rc-thumb em{position:absolute;left:0;right:0;bottom:0;padding:3px 0;font-style:normal;font-size:12px;text-align:center;color:#fff;background:var(--c)}.rc-thumb em b{font-size:15px;margin-right:4px}
+.rc-info{min-width:0}.rc-info>b{display:block;font-size:17px;margin-top:8px;overflow-wrap:anywhere}.rc-info small{color:var(--sub);display:block}
+.rc-tag{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}.rc-tag .i{width:13px;height:13px}
+.rc-stub{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:12px;padding:14px 18px;border-left:2px dashed var(--line);background:color-mix(in srgb,var(--c) 7%,transparent);border-radius:0 20px 20px 0}
+.rc-stub::before,.rc-stub::after{content:'';position:absolute;left:-10px;width:18px;height:18px;border-radius:50%;background:var(--bg);border:1px solid var(--line)}
+.rc-stub::before{top:-10px}.rc-stub::after{bottom:-10px}
+.rc-amt{font-size:26px;font-weight:750;letter-spacing:-.02em;white-space:nowrap}.rc-amt small{font-size:13px;color:var(--sub);margin-right:4px}
+.rc-acts{display:flex;gap:6px}.rc-acts button{display:flex;flex-direction:column;align-items:center;gap:3px;width:52px;padding:7px 0;border-radius:12px;background:var(--fill);font-size:10.5px;color:var(--sub)}
+.rc-acts button:hover{background:var(--c);color:#fff}.rc-acts .del{color:#e5484d}.rc-acts .del:hover{background:#e5484d;color:#fff}
 .rc-claim{position:sticky;top:16px}.rc-claim textarea{min-height:280px;font:13px/1.6 inherit;font-family:inherit;resize:vertical}
 .rc-claim .btn{width:100%;margin-top:8px}
 .rc-drop{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;padding:44px 20px;border:2px dashed var(--line);border-radius:22px;background:var(--panel);text-align:center;transition:.15s}
@@ -728,7 +733,7 @@ a.btn.primary{color:#fff}
 @media(max-width:1100px){.rc-cols{grid-template-columns:minmax(0,1fr)}.rc-claim{position:static}}
 @media(max-width:760px){.rc-stats{width:100%;flex-wrap:nowrap}.rc-stats div{flex:1;min-width:0;padding:8px 10px}.rc-stats b{font-size:14px}.rc-hero{padding:18px}.rc-hero .big{font-size:34px}.rc-add{display:none}
 .rc-month,.rc-cur{width:100%}.rc-cur{justify-content:center}.rc-pop{left:0;width:100%}
-.rc-item{flex-wrap:wrap}.rc-end{flex-direction:row;width:100%;justify-content:space-between;align-items:center}.rc-acts button{width:40px;height:40px}
+.rc-item{flex-direction:column}.rc-stub{align-items:stretch;border-left:0;border-top:2px dashed var(--line);border-radius:0 0 20px 20px}.rc-stub::before,.rc-stub::after{top:-10px;bottom:auto}.rc-stub::before{left:-10px}.rc-stub::after{left:auto;right:-10px}.rc-acts button{flex:1}
 .rc-fab{display:flex;position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:20;align-items:center;gap:8px;padding:14px 20px;border-radius:999px;background:var(--accent);color:#fff;font-weight:650;box-shadow:0 10px 26px rgba(37,99,235,.45)}
 .rc-space{height:70px}}
 </style>
@@ -1909,10 +1914,12 @@ function vReceipts() {
   const key = m + '|' + (S.ui.rcat || '') + '|' + rcSum(month), fx = key !== rcSeen ? 'rc-in' : ''; rcSeen = key; if (fx) setTimeout(rcCount, 0);
   const all = rcSum(month);
   const chip = (v, label, icn, color, sum) => `<button class="rc-chip ${(S.ui.rcat || '') === v ? 'on' : ''}" style="--c:${color};--p:${all ? Math.round(sum / all * 100) : 0}%" data-act="rcCat" data-v="${esc(v)}" aria-pressed="${(S.ui.rcat || '') === v}"><i class="rc-ic">${ic(icn)}</i><span class="rc-lb">${esc(label)}</span><b>${rm(sum)}</b><i class="rc-share"></i></button>`;
-  const row = (r, i) => { const [icn, color] = rcLook(r.cat); return `<div class="rc-item ${fx}" style="--c:${color};--d:${Math.min(i, 10)}">
-      <div class="rc-thumb" data-act="${r.img ? 'rcView' : 'rcEdit'}" data-id="${r.id}" title="${r.img ? 'Lihat gambar' : 'Edit'}">${r.img ? `<img data-file="${r.img.id}" alt="Resit">` : ''}${ic(icn)}</div>
-      <div class="rc-info"><b>${esc(r.vendor || 'Tanpa nama')}</b><small>${fmtD(r.date)}${r.note ? ' · ' + esc(r.note) : ''}</small><span class="rc-tag">${esc(r.cat)}</span></div>
-      <div class="rc-end"><div class="rc-amt">${rm(r.amount)}</div><div class="rc-acts">${r.img ? `<button data-act="rcView" data-id="${r.id}" title="Lihat">${ic('eye')}</button><button data-act="rcDown" data-id="${r.id}" title="Download">${ic('down')}</button>` : ''}<button data-act="rcEdit" data-id="${r.id}" title="Edit">${ic('edit')}</button><button class="del" data-act="rcDel" data-id="${r.id}" title="Padam">${ic('trash')}</button></div></div></div>`; };
+  const row = (r, i) => { const [icn, color] = rcLook(r.cat), d = new Date(r.date + 'T00:00'), a = (act, icon, label, cls = '') => `<button class="${cls}" data-act="${act}" data-id="${r.id}" title="${label}">${ic(icon)}<span>${label}</span></button>`;
+    return `<div class="rc-item ${fx}" style="--c:${color};--d:${Math.min(i, 10)}">
+      <div class="rc-main"><div class="rc-thumb" data-act="${r.img ? 'rcView' : 'rcEdit'}" data-id="${r.id}" title="${r.img ? 'Lihat gambar' : 'Edit'}">${r.img ? `<img data-file="${r.img.id}" alt="Resit">` : ''}${ic(icn)}<em><b>${d.getDate()}</b>${RC_MONTHS[d.getMonth()].slice(0, 3)}</em></div>
+        <div class="rc-info"><span class="rc-tag">${ic(icn)}${esc(r.cat)}</span><b>${esc(r.vendor || 'Tanpa nama')}</b>${r.note ? `<small>${esc(r.note)}</small>` : ''}</div></div>
+      <div class="rc-stub"><div class="rc-amt"><small>RM</small>${(Number(r.amount) || 0).toFixed(2)}</div>
+        <div class="rc-acts">${r.img ? a('rcView', 'eye', 'Lihat') + a('rcDown', 'down', 'Simpan') : ''}${a('rcEdit', 'edit', 'Edit')}${a('rcDel', 'trash', 'Padam', 'del')}</div></div></div>`; };
   return `<div class="head" style="position:relative;z-index:15"><div><h1>Receipts</h1><p>Snap resit, semak, terus claim</p></div><div class="sp"></div>
     ${rcPickerHtml()}
     <button class="btn primary rc-add" data-act="rcPick">${ic('camera')} Upload resit</button></div>
