@@ -712,6 +712,11 @@ a.btn.primary{color:#fff}
 .rc-acts button{display:grid;place-items:center;height:34px;border-radius:9px;color:var(--sub);transition:.15s}.rc-acts button:hover{background:var(--fill);color:var(--accent)}.rc-acts .del:hover{color:#e5484d}
 @container (max-width:580px){.rc-item{grid-template-columns:52px minmax(0,1fr) auto;grid-template-areas:'th info amt' 'tag tag tag' 'acts acts acts';row-gap:10px}
 .rc-tag{justify-self:start}.rc-acts{grid-template-columns:repeat(4,1fr);padding:8px 0 0;border-left:0;border-top:1px solid var(--line)}.rc-acts button{height:40px}}
+.rc-zone{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;margin-bottom:14px;border:2px dashed var(--line);border-radius:18px;background:var(--panel)}
+.rc-zone>.i{width:30px;height:30px;color:var(--accent)}.rc-zone>div{flex:1;min-width:190px}.rc-zone small{display:block;color:var(--sub)}
+.rc-zone kbd{padding:0 6px;border-radius:5px;border:1px solid var(--line);background:var(--fill);font:600 11px inherit}
+.rc-files{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}.rc-claim .rc-files .btn{margin:0}.rc-claim .btn.rc-xl{background:#1d7a46}
+.rc-hint{font-size:12px;color:var(--sub);text-align:center;margin:-4px 0 10px}
 .rc-claim textarea{min-height:280px;font:13px/1.6 inherit;font-family:inherit;resize:vertical}
 .rc-claim .btn{width:100%;margin-top:8px}
 .rc-drop{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;padding:44px 20px;border:2px dashed var(--line);border-radius:22px;background:var(--panel);text-align:center;transition:.15s}
@@ -1924,13 +1929,17 @@ function vReceipts() {
     <button class="btn primary rc-add" data-act="rcPick">${ic('camera')} Upload resit</button></div>
   <div class="rc-hero ${fx}"><div><small>Total keseluruhan · ${rcMonthName(m)}</small><div class="big" data-total="${rcSum(month)}">${rm(rcSum(month))}</div></div>
     <div class="rc-stats"><div><small>Jumlah resit</small><b>${month.length}</b></div>${S.ui.rcat ? `<div><small>${esc(S.ui.rcat)} sahaja</small><b>${rm(total)}</b></div>` : ''}</div></div>
+  <div class="rc-zone">${ic('image')}<div><b>Tambah resit</b><small>Screenshot terus <kbd>Ctrl</kbd>+<kbd>V</kbd>, tarik gambar ke sini, atau pilih fail</small></div>
+    <button class="btn" data-act="rcPaste">${ic('clip')} Tampal</button><button class="btn primary" data-act="rcPick">${ic('camera')} Pilih gambar</button></div>
   ${month.length ? `<div class="rc-chips">${chip('', 'Semua', 'tasks', '#2563eb', rcSum(month))}${RC_CATS.filter(c => month.some(r => r.cat === c) || S.ui.rcat === c).map(c => chip(c, c, rcLook(c)[0], rcLook(c)[1], rcSum(month.filter(r => r.cat === c)))).join('')}</div>` : ''}
   ${L.length ? `<div class="rc-cols"><div class="rc-list">${L.map((r, i) => row(r, i)).join('')}</div>
     <div class="box rc-claim"><h3>${ic('note')} Ayat untuk claim</h3>
+      <label class="field"><span>Nama syarikat (untuk fail claim)</span><input data-rcco value="${esc(S.claimCo ?? 'AMTIS')}"></label>
+      <div class="rc-files"><button class="btn primary" data-act="rcPdfDown">${ic('down')} PDF</button><button class="btn primary rc-xl" data-act="rcXlsDown">${ic('down')} Excel</button></div>
       <label class="field"><span>Kepada</span><input data-rcto value="${esc(to)}"></label>
       <textarea id="rctext" aria-label="Ayat claim">${esc(rcClaimText(L, to, m))}</textarea>
       <button class="btn primary" data-act="rcCopy">${ic('copy')} Copy ayat</button><button class="btn" data-act="rcText">${ic('down')} Download .txt</button></div></div>`
-    : `<button class="rc-drop" data-act="rcPick">${ic('camera')}<b>Belum ada resit untuk ${rcMonthName(m)}</b><small>Tekan untuk ambil atau pilih gambar. Di komputer, boleh juga tarik gambar ke sini.</small></button>`}
+    : `<button class="rc-drop" data-act="rcPick">${ic('camera')}<b>Belum ada resit untuk ${rcMonthName(m)}</b><small>Tekan untuk ambil atau pilih gambar. Boleh juga tampal screenshot (Ctrl+V).</small></button>`}
   <div class="rc-space"></div><button class="rc-fab" data-act="rcPick">${ic('camera')} Resit</button>`;
 }
 function receiptForm(m, d) {
@@ -1940,6 +1949,7 @@ function receiptForm(m, d) {
     <div class="m-body">
       ${d.scan ? `<div class="rc-scan">${ic('search')}<span>${esc(d.scan)}</span></div>` : ''}
       ${f.img ? `<img class="rc-prev" data-file="${f.img.id}" data-act="zoom" data-fid="${f.img.id}" alt="Resit">` : ''}
+      <p class="rc-hint">Nak tukar gambar? Tampal screenshot lain dengan Ctrl+V.</p>
       <label class="field"><span>Kedai / penerangan</span><input data-f="vendor" value="${esc(f.vendor)}" placeholder="cth. Kedai Nasi Arab"></label>
       <div class="two"><label class="field"><span>Jumlah (RM)</span><input type="number" min="0" step="0.01" inputmode="decimal" data-f="amount" value="${esc(f.amount)}"></label>
         <label class="field"><span>Tarikh resit</span><input type="date" data-f="date" value="${esc(f.date)}"></label></div>
@@ -2004,7 +2014,8 @@ async function rcAdd(file) {
   rcScan(file, S.draft);
 }
 document.addEventListener('input', e => {
-  const t = e.target; if (!t || !t.dataset || !('rcto' in t.dataset)) return;
+  const t = e.target; if (t && t.dataset && 'rcco' in t.dataset) { S.claimCo = t.value; save(); return; }
+  if (!t || !t.dataset || !('rcto' in t.dataset)) return;
   S.claimTo = t.value; save(); const a = $('#rctext'); if (a) a.value = rcClaimText(rcList(), t.value, rcMonth());
 });
 function rcDownload(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
@@ -2013,6 +2024,14 @@ const rcExt = img => (String((img && img.type) || '').split('/')[1] || 'jpg').re
 function RECEIPT_ACTIONS() {
   return {
     rcPick() { $('#rcpick').click(); },
+    async rcPaste() {
+      try {
+        for (const item of await navigator.clipboard.read()) { const type = item.types.find(t => t.startsWith('image/')); if (type) return rcTake(new File([await item.getType(type)], 'screenshot.png', { type })); }
+        toast('Tiada gambar', 'Screenshot dahulu, kemudian tekan Tampal.', 'image', '#f08a24');
+      } catch (e) { toast('Tidak dapat tampal', 'Tekan Ctrl+V, atau pilih gambar.', 'image', '#e5484d'); }
+    },
+    rcPdfDown() { const m = rcMonth(); rcDownload(new Blob([rcPdf(rcList(), m)], { type: 'application/pdf' }), rcFileName(m) + '.pdf'); },
+    rcXlsDown() { const m = rcMonth(); rcDownload(new Blob([rcXlsx(rcList(), m)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), rcFileName(m) + '.xlsx'); },
     rcCat(el) { S.ui.rcat = el.dataset.v; save(); render(); },
     rcToggle() { rcOpenPick = !rcOpenPick; rcPickYear = 0; rcPickDraw(); },
     rcSetMonth(el) { S.ui.rm = el.dataset.v; S.ui.rcat = ''; rcOpenPick = false; rcPickYear = 0; save(); render(); },
@@ -2032,6 +2051,94 @@ function RECEIPT_ACTIONS() {
     rcText() { rcDownload(new Blob(['\ufeff' + $('#rctext').value.replace(/\n/g, '\r\n')], { type: 'text/plain' }), `Claim ${rcMonthName(rcMonth())}.txt`); }
   };
 }
+/* ---------- claim file (PDF and Excel), laid out like the company's sample ---------- */
+const rcCompany = () => (S.claimCo ?? 'AMTIS').trim() || 'AMTIS';
+const rcDMY = d => d.split('-').reverse().join('/');
+function rcFileName(month) {
+  const [y, mo] = month.split('-').map(Number), last = String(new Date(y, mo, 0).getDate()).padStart(2, '0');
+  return `${rcCompany()} - Claim Bulan ${RC_MONTHS[mo - 1]} ${y} - ${last}${month.slice(5, 7)}${y}`.replace(/[\\\/:*?"<>|]+/g, ' ');
+}
+const rcTitle = month => `Senarai Tuntutan ${rcCompany()} bulan ${RC_MONTHS[+month.slice(5, 7) - 1]}`;
+function rcPdf(L, month) {
+  const X = [70, 122, 222, 372, 433], H = 15.4, FS = 10, pages = [];
+  /* Helvetica widths (per 1000) for the characters that get right-aligned */
+  const width = t => [...t].reduce((w, c) => w + (/\d/.test(c) ? 556 : c === '.' || c === ',' || c === '/' || c === ' ' ? 278 : 600), 0) * FS / 1000;
+  const safe = t => String(t).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/[^\x20-\x7e\xa0-\xff]/g, '?').replace(/[\\()]/g, '\\$&');
+  const text = (x, y, t, bold) => `BT /F${bold ? 2 : 1} ${FS} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${safe(t)}) Tj ET\n`;
+  const wrap = t => { const out = ['']; for (let w of String(t).split(/\s+/)) { while (w.length > 28) { out.push(w.slice(0, 28)); w = w.slice(28); } const i = out.length - 1; if (!out[i]) out[i] = w; else if ((out[i] + ' ' + w).length <= 28) out[i] += ' ' + w; else out.push(w); } return out.filter(Boolean); };
+  let body = '', y = 0;
+  const row = (cells, h, draw) => { const b = y - h; body += X.slice(0, 4).map((x, i) => `${x} ${b.toFixed(2)} ${X[i + 1] - x} ${h.toFixed(2)} re S\n`).join(''); draw(y - 11); y = b; };
+  const head = () => row(null, H, t => { body += text(X[0] + 2, t, 'Bil') + text(X[1] + 2, t, 'Tarikh', 1) + text(X[2] + 2, t, 'Maklumat', 1) + text(X[3] + 2, t, 'Harga', 1); });
+  const money = (t, n, bold) => text(X[3] + 5, t, 'RM', bold) + text(X[4] - 4 - width(n), t, n, bold);
+  const start = first => { body = '0.8 w\n'; y = 792 - (first ? 100 : 70); if (first) body += text(72, 792 - 80, rcTitle(month)); head(); };
+  start(true);
+  L.forEach((r, i) => {
+    const lines = wrap(r.vendor || r.cat), h = H + (lines.length - 1) * 12;
+    if (y - h < 60) { pages.push(body); start(false); }
+    row(null, h, t => { const n = String(i + 1), d = rcDMY(r.date); body += text(X[1] - 3 - width(n), t, n) + text(X[2] - 3 - width(d), t, d) + lines.map((l, k) => text(X[2] + 2, t - k * 12, l)).join('') + money(t, (Number(r.amount) || 0).toFixed(2)); });
+  });
+  if (y - H < 60) { pages.push(body); start(false); }
+  row(null, H, t => { body += text(X[2] + 2, t, 'Jumlah', 1) + money(t, rcSum(L).toFixed(2), 1); });
+  pages.push(body);
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((p, i) => `${5 + i * 2} 0 R`).join(' ')}] >>`,
+    ...['Helvetica', 'Helvetica-Bold'].map(f => `<< /Type /Font /Subtype /Type1 /BaseFont /${f} /Encoding /WinAnsiEncoding >>`)];
+  pages.forEach((p, i) => objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + i * 2} 0 R >>`, `<< /Length ${p.length} >>\nstream\n${p}endstream`));
+  let out = '%PDF-1.4\n'; const at = objs.map((o, i) => { const n = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return n; });
+  const x = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+  return Uint8Array.from(out, c => c.charCodeAt(0) & 255);
+}
+/* minimal ZIP (no compression), enough for an .xlsx file */
+function rcZip(files) {
+  const enc = new TextEncoder(), parts = [], dir = []; let at = 0;
+  const crc = b => { let c = -1; for (const v of b) { c ^= v; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return (c ^ -1) >>> 0; };
+  const bytes = list => Uint8Array.from(list.flatMap(([n, size]) => Array.from({ length: size }, (_, i) => (n >>> (8 * i)) & 255)));
+  for (const [name, str] of Object.entries(files)) {
+    const n = enc.encode(name), d = enc.encode(str), meta = [[20, 2], [0x800, 2], [0, 2], [0, 2], [0x21, 2], [crc(d), 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
+    const local = bytes([[0x04034b50, 4], ...meta]); parts.push(local, n, d);
+    dir.push(bytes([[0x02014b50, 4], [20, 2], ...meta, [0, 2], [0, 2], [0, 2], [0, 4], [at, 4]]), n);
+    at += local.length + n.length + d.length;
+  }
+  const size = dir.reduce((t, p) => t + p.length, 0), count = dir.length / 2;
+  const all = [...parts, ...dir, bytes([[0x06054b50, 4], [0, 2], [0, 2], [count, 2], [count, 2], [size, 4], [at, 4], [0, 2]])];
+  const out = new Uint8Array(all.reduce((t, p) => t + p.length, 0)); let o = 0; for (const p of all) { out.set(p, o); o += p.length; }
+  return out;
+}
+function rcXlsx(L, month) {
+  const x = t => String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const str = (ref, t, st) => `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${x(t)}</t></is></c>`;
+  const num = (ref, v, st, f) => `<c r="${ref}" s="${st}">${f ? `<f>${f}</f>` : ''}<v>${v}</v></c>`;
+  const serial = d => Math.round((Date.parse(d + 'T00:00:00Z') - Date.UTC(1899, 11, 30)) / 864e5);
+  const last = 3 + L.length, total = last + 1;
+  const rows = [`<row r="1">${str('A1', rcTitle(month), 0)}</row>`, `<row r="3">${str('A3', 'Bil', 1)}${str('B3', 'Tarikh', 2)}${str('C3', 'Maklumat', 2)}${str('D3', 'Harga', 2)}</row>`,
+    ...L.map((r, i) => { const n = 4 + i; return `<row r="${n}">${num('A' + n, i + 1, 1)}${num('B' + n, serial(r.date), 3)}${str('C' + n, r.vendor || r.cat, 1)}${num('D' + n, (Number(r.amount) || 0).toFixed(2), 4)}</row>`; }),
+    `<row r="${total}">${str('A' + total, '', 1)}${str('B' + total, '', 1)}${str('C' + total, 'Jumlah', 2)}${num('D' + total, rcSum(L).toFixed(2), 5, `SUM(D4:D${last})`)}</row>`];
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', ns = 'http://schemas.openxmlformats.org', ct = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+  const xf = (fmt, font, border) => `<xf numFmtId="${fmt}" fontId="${font}" fillId="0" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>`;
+  return rcZip({
+    '[Content_Types].xml': `${head}<Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${ct}.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${ct}.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${ct}.styles+xml"/></Types>`,
+    '_rels/.rels': `${head}<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': `${head}<workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><sheets><sheet name="Tuntutan" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `${head}<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    'xl/styles.xml': `${head}<styleSheet xmlns="${ns}/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="&quot;RM&quot;* #,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="6">${xf(0, 0, 0)}${xf(0, 0, 1)}${xf(0, 1, 1)}${xf(164, 0, 1)}${xf(165, 0, 1)}${xf(165, 1, 1)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+    'xl/worksheets/sheet1.xml': `${head}<worksheet xmlns="${ns}/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><cols><col min="1" max="1" width="10" customWidth="1"/><col min="2" max="2" width="20" customWidth="1"/><col min="3" max="3" width="34" customWidth="1"/><col min="4" max="4" width="14" customWidth="1"/></cols><sheetData>${rows.join('')}</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup fitToHeight="0"/></worksheet>`
+  });
+}
+/* ---- paste a screenshot ---- */
+function rcReplaceImage(file) {
+  const d = S.draft, id = uid();
+  return putFile(id, file).then(() => {
+    if (S.draft !== d) return;
+    if (d.f.img && d.added.includes(d.f.img.id)) { delFile(d.f.img.id); d.added = d.added.filter(x => x !== d.f.img.id); }
+    d.f.img = { id, type: file.type, name: file.name }; d.added.push(id); d.scan = 'Sedang membaca resit…'; save(); renderModal(); rcScan(file, d);
+  }).catch(() => toast('Could not store image', 'Browser storage is unavailable.', 'image', '#e5484d'));
+}
+const rcTake = file => S.draft && S.draft.kind === 'receipt' ? rcReplaceImage(file) : rcAdd(file);
+document.addEventListener('paste', e => {
+  if (!S.auth || (S.draft ? S.draft.kind !== 'receipt' : S.ui.view !== 'receipts' || S.ui.detail)) return;
+  const file = [...(e.clipboardData ? e.clipboardData.files : [])].find(f => f.type.startsWith('image/'));
+  if (file) { e.preventDefault(); rcTake(file); }
+});
 /* OneDrive copy of each receipt photo: Receipt/<Year>/<MM - Month>/<date name amount>.jpg */
 function rcPlan() {
   const used = new Set(), plan = {};
