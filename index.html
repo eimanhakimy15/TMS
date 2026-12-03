@@ -675,10 +675,15 @@ a.btn.primary{color:#fff}
   .cal-h select[data-cal=y]{flex-basis:76px}
 }
 /* ---------- receipts ---------- */
-.rc-month{display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px;box-shadow:var(--shadow)}
-.rc-month button{width:34px;height:34px;border-radius:50%;font-size:20px;line-height:1}.rc-month button:hover{background:var(--fill)}
-.rc-month label{position:relative;min-width:150px;text-align:center;font-weight:650;cursor:pointer}
-.rc-month input{position:absolute;inset:0;opacity:0;cursor:pointer;padding:0}
+.rc-month{position:relative;z-index:15}
+.rc-cur{display:flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);font-weight:650}
+.rc-cur:hover{border-color:var(--accent)}.rc-cur i{font-style:normal;color:var(--sub)}
+.rc-pop{position:absolute;right:0;top:calc(100% + 8px);width:268px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,.18)}
+.rc-pop select{width:100%;font-weight:650;margin-bottom:10px}.rc-pop small{display:block;margin-top:8px;color:var(--sub);font-size:11.5px;text-align:center}
+.rc-months{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.rc-months button{position:relative;padding:11px 0;border-radius:10px;background:var(--fill)}.rc-months button:hover{background:var(--fill2)}
+.rc-months button.on{background:var(--accent);color:#fff;font-weight:650}
+.rc-months button.has::after{content:'';position:absolute;bottom:4px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:currentColor}
 .rc-hero{display:flex;gap:20px;flex-wrap:wrap;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#0f766e,#2563eb 70%,#6d28d9);color:#fff;border-radius:22px;padding:24px;margin-bottom:16px}
 .rc-hero small{opacity:.85;font-size:12.5px}.rc-hero>div{min-width:0}
 .rc-hero .big{font-size:42px;font-weight:750;letter-spacing:-.03em;line-height:1.15;overflow-wrap:anywhere}
@@ -711,7 +716,7 @@ a.btn.primary{color:#fff}
 .rc-prev{display:block;max-height:190px;max-width:100%;margin:0 auto 12px;border-radius:10px;cursor:pointer}
 @media(max-width:1100px){.rc-cols{grid-template-columns:minmax(0,1fr)}.rc-claim{position:static}}
 @media(max-width:760px){.rc-stats{width:100%;flex-wrap:nowrap}.rc-stats div{flex:1;min-width:0;padding:8px 10px}.rc-stats b{font-size:14px}.rc-hero{padding:18px}.rc-hero .big{font-size:34px}.rc-add{display:none}
-.rc-month{width:100%;justify-content:space-between}
+.rc-month,.rc-cur{width:100%}.rc-cur{justify-content:center}.rc-pop{left:0;width:100%}
 .rc-item{flex-wrap:wrap}.rc-end{flex-direction:row;width:100%;justify-content:space-between;align-items:center}.rc-acts button{width:40px;height:40px}
 .rc-fab{display:flex;position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:20;align-items:center;gap:8px;padding:14px 20px;border-radius:999px;background:var(--accent);color:#fff;font-weight:650;box-shadow:0 10px 26px rgba(37,99,235,.45)}
 .rc-space{height:70px}}
@@ -1863,6 +1868,22 @@ function rcClaimText(L, to, month) {
 const RC_LOOK = { 'Makan & Minum': ['heart', '#f08a24'], 'Petrol': ['bolt', '#e5484d'], 'Tol & Parking': ['flag', '#8b5cf6'], 'Pengangkutan': ['rocket', '#3478f6'],
   'Pejabat & Alat Tulis': ['brief', '#14a3a8'], 'Telefon & Internet': ['globe', '#6366f1'], 'Perubatan': ['plus', '#2f9e6b'], 'Lain-lain': ['receipt', '#64748b'] };
 const rcLook = c => RC_LOOK[c] || RC_LOOK['Lain-lain'];
+/* month + year chooser */
+let rcOpenPick = false, rcPickYear = 0;
+function rcPickerHtml() {
+  const m = rcMonth(), now = new Date().getFullYear(), y = rcPickYear || +m.slice(0, 4), have = new Set((S.receipts || []).map(r => r.date.slice(0, 7)));
+  const ys = [...have].map(k => +k.slice(0, 4)).concat(now - 5, now + 1, y), years = [];
+  for (let k = Math.max(...ys); k >= Math.min(...ys); k--) years.push(k);
+  return `<div class="rc-month" id="rcmonth"><button class="rc-cur" data-act="rcToggle" aria-expanded="${rcOpenPick}">${ic('cal')} ${rcMonthName(m)} <i>▾</i></button>
+    ${rcOpenPick ? `<div class="rc-pop"><select data-rcyear aria-label="Tahun">${years.map(k => `<option ${k === y ? 'selected' : ''}>${k}</option>`).join('')}</select>
+      <div class="rc-months">${RC_MONTHS.map((n, i) => { const k = `${y}-${String(i + 1).padStart(2, '0')}`; return `<button class="${k === m ? 'on' : ''} ${have.has(k) ? 'has' : ''}" data-act="rcSetMonth" data-v="${k}" title="${n}">${n.slice(0, 3)}</button>`; }).join('')}</div>
+      <small>Titik = bulan yang ada resit</small></div>` : ''}</div>`;
+}
+const rcPickDraw = () => { const el = $('#rcmonth'); if (el) el.outerHTML = rcPickerHtml(); };
+const rcPickClose = () => { rcOpenPick = false; rcPickYear = 0; rcPickDraw(); };
+document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && 'rcyear' in t.dataset) { rcPickYear = +t.value; rcPickDraw(); } });
+document.addEventListener('click', e => { if (rcOpenPick && e.target.isConnected && !e.target.closest('#rcmonth')) rcPickClose(); }, true);
+document.addEventListener('keydown', e => { if (rcOpenPick && e.key === 'Escape') rcPickClose(); });
 function vReceipts() {
   const m = rcMonth(), month = (S.receipts || []).filter(r => r.date.slice(0, 7) === m), L = rcList(), total = rcSum(L), to = S.claimTo ?? 'Cik Azie';
   const max = L.length ? Math.max(...L.map(r => Number(r.amount) || 0)) : 0;
@@ -1871,8 +1892,8 @@ function vReceipts() {
       <div class="rc-thumb" data-act="${r.img ? 'rcView' : 'rcEdit'}" data-id="${r.id}" title="${r.img ? 'Lihat gambar' : 'Edit'}">${r.img ? `<img data-file="${r.img.id}" alt="Resit">` : ''}${ic(icn)}</div>
       <div class="rc-info"><b>${esc(r.vendor || 'Tanpa nama')}</b><small>${fmtD(r.date)}${r.note ? ' · ' + esc(r.note) : ''}</small><span class="rc-tag">${esc(r.cat)}</span></div>
       <div class="rc-end"><div class="rc-amt">${rm(r.amount)}</div><div class="rc-acts">${r.img ? `<button data-act="rcView" data-id="${r.id}" title="Lihat">${ic('eye')}</button><button data-act="rcDown" data-id="${r.id}" title="Download">${ic('down')}</button>` : ''}<button data-act="rcEdit" data-id="${r.id}" title="Edit">${ic('edit')}</button><button class="del" data-act="rcDel" data-id="${r.id}" title="Padam">${ic('trash')}</button></div></div></div>`; };
-  return `<div class="head"><div><h1>Receipts</h1><p>Snap resit, semak, terus claim</p></div><div class="sp"></div>
-    <div class="rc-month"><button data-act="rcStep" data-v="-1" title="Bulan sebelum">‹</button><label>${rcMonthName(m)}<input type="month" data-rm value="${m}" aria-label="Pilih bulan"></label><button data-act="rcStep" data-v="1" title="Bulan seterusnya">›</button></div>
+  return `<div class="head" style="position:relative;z-index:15"><div><h1>Receipts</h1><p>Snap resit, semak, terus claim</p></div><div class="sp"></div>
+    ${rcPickerHtml()}
     <button class="btn primary rc-add" data-act="rcPick">${ic('camera')} Upload resit</button></div>
   <div class="rc-hero anim"><div><small>Total damage · ${rcMonthName(m)}${S.ui.rcat ? ' · ' + esc(S.ui.rcat) : ''}</small><div class="big">${rm(total)}</div></div>
     <div class="rc-stats"><div><small>Resit</small><b>${L.length}</b></div><div><small>Purata</small><b>${rm(L.length ? total / L.length : 0)}</b></div><div><small>Paling mahal</small><b>${rm(max)}</b></div></div></div>
@@ -1955,7 +1976,6 @@ async function rcAdd(file) {
   rcOpen(f, 'Sedang membaca resit… (kali pertama mengambil sedikit masa)'); S.draft.added.push(id); save();
   rcScan(file, S.draft);
 }
-document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && 'rm' in t.dataset && t.value) { S.ui.rm = t.value; save(); render(); } });
 document.addEventListener('input', e => {
   const t = e.target; if (!t || !t.dataset || !('rcto' in t.dataset)) return;
   S.claimTo = t.value; save(); const a = $('#rctext'); if (a) a.value = rcClaimText(rcList(), t.value, rcMonth());
@@ -1967,7 +1987,8 @@ function RECEIPT_ACTIONS() {
   return {
     rcPick() { $('#rcpick').click(); },
     rcCat(el) { S.ui.rcat = el.dataset.v; save(); render(); },
-    rcStep(el) { const [y, mo] = rcMonth().split('-').map(Number), x = new Date(y, mo - 1 + +el.dataset.v, 1); S.ui.rm = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; save(); render(); },
+    rcToggle() { rcOpenPick = !rcOpenPick; rcPickYear = 0; rcPickDraw(); },
+    rcSetMonth(el) { S.ui.rm = el.dataset.v; S.ui.rcat = ''; rcOpenPick = false; rcPickYear = 0; save(); render(); },
     async rcView(el) { const r = rcById(el); if (!r || !r.img) return; if (!urls[r.img.id]) { const b = await getFile(r.img.id); if (!b) return toast('Gambar tiada', 'Gambar belum dimuat turun.', 'image', '#e5484d'); urls[r.img.id] = URL.createObjectURL(b); } $('#lightbox').innerHTML = `<div class="lb" data-act="closeLb"><img src="${urls[r.img.id]}" alt=""></div>`; },
     async rcDown(el) { const r = rcById(el); const b = r && r.img && await getFile(r.img.id); if (!b) return toast('Gambar tiada', 'Gambar belum dimuat turun.', 'image', '#e5484d'); rcDownload(b, `${r.date} ${(r.vendor || 'resit').replace(/[^\w &-]+/g, '')} ${rm(r.amount)}.${rcExt(r.img)}`); },
     rcEdit(el) { const r = rcById(el); if (r) rcOpen({ id: r.id, vendor: r.vendor, amount: String(r.amount), date: r.date, cat: r.cat, note: r.note || '', img: r.img }, ''); },
