@@ -1879,7 +1879,7 @@ const rcList = () => (S.receipts || []).filter(r => r.date.slice(0, 7) === rcMon
 const rcSum = L => L.reduce((t, r) => t + Math.round((Number(r.amount) || 0) * 100), 0) / 100;
 function rcClaimText(L, to, month) {
   return [`Assalamualaikum ${to || 'Cik Azie'}, berikut di bawah adalah senarai resit yang saya nak claim.`, '', 'Bulan: ' + rcMonthName(month), '',
-    ...L.map((r, i) => `${i + 1}. ${r.vendor || r.cat} = ${rm(r.amount)}`), '', 'Total = ' + rm(rcSum(L)), '', 'Terima kasih.'].join('\n');
+    ...L.map((r, i) => `${i + 1}. ${r.date.split('-').reverse().join('/')} - ${r.vendor || r.cat} = ${rm(r.amount)}`), '', 'Total = ' + rm(rcSum(L)), '', 'Terima kasih.'].join('\n');
 }
 const RC_LOOK = { 'Makan & Minum': ['heart', '#f08a24'], 'Petrol': ['bolt', '#e5484d'], 'Tol & Parking': ['flag', '#8b5cf6'], 'Pengangkutan': ['rocket', '#3478f6'],
   'Pejabat & Alat Tulis': ['brief', '#14a3a8'], 'Telefon & Internet': ['globe', '#6366f1'], 'Perubatan': ['plus', '#2f9e6b'], 'Lain-lain': ['receipt', '#64748b'] };
