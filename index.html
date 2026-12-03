@@ -1705,7 +1705,7 @@ async function mf(url, opts = {}) {
   const t = await mToken(false);
   const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + t } });
   if (r.status === 401) { mTok = null; throw new Error('auth'); }
-  if (!r.ok) { const e = new Error('onedrive ' + r.status); e.status = r.status; throw e; }
+  if (!r.ok) { let why = ''; try { why = (await r.json()).error.message; } catch (x) {} const e = new Error('onedrive ' + r.status + (why ? ': ' + why : '')); e.status = r.status; throw e; }
   return r;
 }
 async function mFind(name) { try { return await (await mf(`${GRAPH}/special/approot:/${mPath(name)}?select=id`)).json(); } catch (e) { if (e.status === 404) return null; throw e; } }
@@ -1764,7 +1764,7 @@ function mPlan() {
 const mRemove = async id => { try { await mf(`${GRAPH}/items/${id}`, { method: 'DELETE' }); } catch (e) { if (e.status !== 404) throw e; } };
 async function mMirror() {
   S.mir = S.mir || {};
-  const plan = mPlan(); let failed = 0;
+  const plan = mPlan(); let failed = 0, why = '';
   /* 1) remove files of deleted, renamed or moved tasks and of removed images (all removals before any upload) */
   for (const [tid, old] of Object.entries(S.mir)) {
     const want = plan[tid];
@@ -1775,7 +1775,7 @@ async function mMirror() {
         if (!w || w.path !== f.path) { await mRemove(f.id); delete old.img[fid]; }
       }
       if (!want && !old.id && !Object.keys(old.img || {}).length) delete S.mir[tid];
-    } catch (e) { if (e.message === 'auth') throw e; failed++; }
+    } catch (e) { if (e.message === 'auth') throw e; failed++; why = e.message; }
   }
   /* 2) write what is new or changed */
   for (const [tid, want] of Object.entries(plan)) {
@@ -1787,9 +1787,9 @@ async function mMirror() {
         if (m.img[im.id]) continue;
         const b = await getFile(im.id); if (b) m.img[im.id] = { id: await mUpload(im.path, b), path: im.path };
       }
-    } catch (e) { if (e.message === 'auth') throw e; failed++; }
+    } catch (e) { if (e.message === 'auth') throw e; failed++; why = e.message; }
   }
-  if (failed) console.warn('OneDrive task copies not written:', failed);
+  if (failed) { console.warn('OneDrive task copies not written:', failed, why); toast('Task folder not updated', `${failed} task(s) failed. ${why}`, 'bell', '#e5484d'); }
 }
 
 /* ---------- one interface for both clouds ---------- */
